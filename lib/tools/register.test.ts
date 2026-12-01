@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { POST } from "../../app/api/mcp/route";
 import { POST as managerPOST } from "../../app/api/manager-mcp/route";
@@ -6,8 +8,8 @@ import { BUSINESS_TOOLS } from "./business";
 
 const SECRET = "synthetic-broad-key";
 
-function rpcRequest(method: string, secret = SECRET, params: Record<string, unknown> = {}) {
-  return new Request("http://localhost/api/mcp", {
+function rpcRequest(method: string, secret = SECRET, params: Record<string, unknown> = {}, endpoint = "mcp") {
+  return new Request("http://localhost/api/" + endpoint, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -96,3 +98,40 @@ test("general endpoint rejects a mismatched secret", () =>
   withSecret(async () => {
     assert.equal((await POST(rpcRequest("tools/list", "wrong"))).status, 401);
   }));
+
+test("both MCP tool endpoints reach a protected upstream read with each rotation slot", async () => {
+  const candidate = "fixture-next";
+  let accepted = SECRET;
+  let upstreamReads = 0;
+  const upstream = createServer((req, res) => {
+    const path = new URL(req.url!, "http://localhost").pathname;
+    const authorized = req.method === "GET" && path === "/api/v1/admin/booked-leads" && req.headers["x-api-secret"] === accepted;
+    upstreamReads++;
+    res.writeHead(authorized ? 200 : 401, { "content-type": "application/json" });
+    res.end(JSON.stringify({ ok: authorized, data: { items: [] } }));
+  });
+  await new Promise<void>((resolve, reject) => upstream.once("error", reject).listen(0, "127.0.0.1", resolve));
+  const priorBase = process.env.VANTAGE_API_BASE_URL;
+  const priorNext = process.env.VANTAGE_API_SECRET_NEXT;
+  try {
+    process.env.VANTAGE_API_BASE_URL = "http://127.0.0.1:" + (upstream.address() as AddressInfo).port;
+    process.env.VANTAGE_API_SECRET_NEXT = candidate;
+    await withSecret(async () => {
+      for (const [endpoint, handler] of [["mcp", POST], ["manager-mcp", managerPOST]] as const) {
+        for (const [supplied, expected] of [[SECRET, SECRET], [candidate, candidate], [candidate, SECRET]] as const) {
+          accepted = expected;
+          const before = upstreamReads;
+          const call = rpcRequest("tools/call", supplied, { name: "list_bookings", arguments: { limit: 1 } }, endpoint);
+          const result = (await rpc(await handler(call))).result;
+          assert.equal(upstreamReads, before + 1);
+          assert.equal(Boolean(result.isError), supplied !== expected);
+          assert.equal(JSON.parse(result.content[0].text).status, supplied === expected ? 200 : 401);
+        }
+      }
+    });
+  } finally {
+    if (priorBase === undefined) delete process.env.VANTAGE_API_BASE_URL; else process.env.VANTAGE_API_BASE_URL = priorBase;
+    if (priorNext === undefined) delete process.env.VANTAGE_API_SECRET_NEXT; else process.env.VANTAGE_API_SECRET_NEXT = priorNext;
+    await new Promise<void>((resolve) => upstream.close(() => resolve()));
+  }
+});
