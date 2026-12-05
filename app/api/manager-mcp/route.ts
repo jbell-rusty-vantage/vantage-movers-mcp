@@ -1,5 +1,5 @@
 import { createMcpHandler } from "mcp-handler";
-import { authenticateApiSecret, extractApiSecretFromRequest, isProductionRuntime } from "@/lib/auth";
+import { authenticateMcpRequest } from "@/lib/auth";
 import { runWithRequestContext } from "@/lib/request-context";
 import { registerVantageTools } from "@/lib/tools/register";
 import { registerManagerPrompts } from "@/lib/prompts";
@@ -17,11 +17,7 @@ const handler = createMcpHandler((server) => {
 });
 
 async function handle(request: Request) {
-  const decision = authenticateApiSecret({
-    provided: extractApiSecretFromRequest(request),
-    expectedSecret: process.env.VANTAGE_API_SECRET,
-    requireServerSecret: isProductionRuntime(),
-  });
+  const decision = authenticateMcpRequest(request, "manager-mcp");
   if (!decision.ok) return Response.json({ ok: false, error: decision.error }, { status: decision.status });
   return runWithRequestContext({ apiSecret: decision.secret }, () => handler(request));
 }

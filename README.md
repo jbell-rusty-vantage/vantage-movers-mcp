@@ -11,7 +11,7 @@ Remote MCP for owner and manager reporting. Start with the [manager guide](docs/
 
 Production host: https://vantage-movers-mcp.vercel.app. New functionality requires deployment.
 
-Configure a Streamable HTTP client with URL https://vantage-movers-mcp.vercel.app/api/manager-mcp and header Authorization: Bearer <VANTAGE_API_SECRET> (or x-api-secret). Never put secrets into prompts. Both endpoints use the existing shared API secret: the manager endpoint restricts available tools, but **is not a separate credential or role boundary**. The same credential accesses the administrative endpoint and main API. A manager-specific credential requires a separate authorization change before treating this as delegated access.
+Configure a Streamable HTTP client with URL https://vantage-movers-mcp.vercel.app/api/manager-mcp and an MCP key in the Authorization Bearer header or x-api-secret. Both endpoints accept the same client keys. The manager endpoint restricts the available tools. The additional key can be scoped to MCP by configuring a separate server-only credential for its Main API requests.
 
 ## Business tools
 
@@ -30,6 +30,8 @@ Business analytics and admin browse read **production**, regardless of MCP TEST_
 Analytics ranking arrays use page/page_size (default two rows per array) and report_scope totals/has_next_page. Follow every page to compare all Sources or reps; whole-filter scorecards remain intact on every page. Sources selects one source_breakdown (companies with feed children, move type, pickup states or lanes). Sparklines are omitted unless include_series is requested. This keeps ordinary reviews within the response budget.
 
 The [golden query set](docs/GOLDEN-QUERIES.md) covers manager inspection scenarios. The read-only live verifier is ops/verify-manager-mcp.ts: run with the existing credential loaded privately and argument local or the production manager URL. It prints scenario results only, never customer records or credentials.
+
+On a provisioned Windows account, run `pwsh -File ops/Read-ProductionFormLeads.ps1` to browse three recent Production Form Leads using the account-encrypted operator key. Use `-Endpoint mcp` to check the administrative endpoint.
 
 Booking/Cancellation browse accepts start_date/end_date for full business dates on default Book/Cancel Date fields, stored as UTC calendar dates. Actual timestamp fields use explicit from/to instants. Do not mix modes or confuse these stored calendar dates with true New York midnight instants.
 
@@ -58,7 +60,11 @@ Production is CLI-only, not Git-connected. Follow the [deployment skill](../.age
 | Environment name | Role |
 | --- | --- |
 | VANTAGE_API_SECRET | Shared server/client authentication and outbound main API secret |
+| VANTAGE_API_SECRET_NEXT | Optional additional key accepted by both MCP endpoints while the primary key remains valid |
+| VANTAGE_API_SECRET_NEXT_UPSTREAM | Optional server-only Main API key used for requests authenticated with the additional MCP key. Defaults to forwarding the additional key. |
 | VANTAGE_API_BASE_URL | Optional main API URL, defaults to production |
 | MONGO_URI | Atlas connection for technical Mongo tools only |
 | MONGO_DATABASE_NAME | Optional raw Mongo database override |
 | TEST_MODE | Changes raw Mongo default to testvantagemovers, not production analytics/admin reads |
+
+Plan upstream authentication when promoting an MCP-only key out of the additional slot. The upstream override applies only to requests authenticated in that slot.
