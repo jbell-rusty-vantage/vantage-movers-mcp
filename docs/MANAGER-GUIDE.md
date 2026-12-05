@@ -1,8 +1,8 @@
 # Manager review with Vantage MCP
 
-Connect your MCP client to `https://vantage-movers-mcp.vercel.app/api/manager-mcp` with the same `Authorization: Bearer <VANTAGE_API_SECRET>` header used by the existing connection. The manager endpoint is read-only. The existing `/api/mcp` endpoint retains its administrative tools; use the manager connection for owner reviews. Never paste the secret into a prompt.
+Connect your MCP client to `https://vantage-movers-mcp.vercel.app/api/manager-mcp` with your MCP key in the Authorization Bearer header. The manager endpoint is read-only. The existing `/api/mcp` endpoint retains its administrative tools. Use the manager connection for owner reviews.
 
-This endpoint must be deployed before use. It offers a read-only tool set, but both endpoints accept the shared API credential. That credential also reaches administrative tools and the main API. Separate manager access requires a further authorization change.
+Both endpoints accept the same MCP keys. The additional MCP key reaches the Main API through the server's upstream credential. Separate manager credentials require a further authorization change.
 
 The manager endpoint offers six MCP prompts. Choose one in a client that supports prompts, pass a free-form `period`, and optionally supply `focus` with a Source Company, rep, phone, Job Number or Lead identifier. A prompt guides a review; it does not itself run a report or guarantee that every requested detail is available. Dates must be resolved to exact America/New_York boundaries. The assistant should explain missing access, incomplete pages or limited history instead of inventing results.
 

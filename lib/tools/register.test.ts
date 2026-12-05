@@ -101,6 +101,7 @@ test("general endpoint rejects a mismatched secret", () =>
 
 test("both MCP tool endpoints reach a protected upstream read with each rotation slot", async () => {
   const candidate = "fixture-next";
+  const candidateUpstream = "fixture-main-api";
   let accepted = SECRET;
   let upstreamReads = 0;
   const upstream = createServer((req, res) => {
@@ -113,25 +114,39 @@ test("both MCP tool endpoints reach a protected upstream read with each rotation
   await new Promise<void>((resolve, reject) => upstream.once("error", reject).listen(0, "127.0.0.1", resolve));
   const priorBase = process.env.VANTAGE_API_BASE_URL;
   const priorNext = process.env.VANTAGE_API_SECRET_NEXT;
+  const priorNextUpstream = process.env.VANTAGE_API_SECRET_NEXT_UPSTREAM;
   try {
     process.env.VANTAGE_API_BASE_URL = "http://127.0.0.1:" + (upstream.address() as AddressInfo).port;
     process.env.VANTAGE_API_SECRET_NEXT = candidate;
     await withSecret(async () => {
       for (const [endpoint, handler] of [["mcp", POST], ["manager-mcp", managerPOST]] as const) {
-        for (const [supplied, expected] of [[SECRET, SECRET], [candidate, candidate], [candidate, SECRET]] as const) {
+        for (const [configuredUpstream, supplied, expected, status] of [
+          [undefined, candidate, candidate, 200],
+          [undefined, candidate, SECRET, 401],
+          [candidateUpstream, candidate, candidateUpstream, 200],
+          [candidateUpstream, SECRET, SECRET, 200],
+        ] as const) {
+          if (configuredUpstream === undefined) delete process.env.VANTAGE_API_SECRET_NEXT_UPSTREAM;
+          else process.env.VANTAGE_API_SECRET_NEXT_UPSTREAM = configuredUpstream;
           accepted = expected;
           const before = upstreamReads;
           const call = rpcRequest("tools/call", supplied, { name: "list_bookings", arguments: { limit: 1 } }, endpoint);
           const result = (await rpc(await handler(call))).result;
           assert.equal(upstreamReads, before + 1);
-          assert.equal(Boolean(result.isError), supplied !== expected);
-          assert.equal(JSON.parse(result.content[0].text).status, supplied === expected ? 200 : 401);
+          assert.equal(Boolean(result.isError), status !== 200);
+          assert.equal(JSON.parse(result.content[0].text).status, status);
         }
+        const before = upstreamReads;
+        const upstreamAsLogin = rpcRequest("tools/call", candidateUpstream, { name: "list_bookings", arguments: { limit: 1 } }, endpoint);
+        assert.equal((await handler(upstreamAsLogin)).status, 401);
+        assert.equal(upstreamReads, before);
       }
     });
   } finally {
     if (priorBase === undefined) delete process.env.VANTAGE_API_BASE_URL; else process.env.VANTAGE_API_BASE_URL = priorBase;
     if (priorNext === undefined) delete process.env.VANTAGE_API_SECRET_NEXT; else process.env.VANTAGE_API_SECRET_NEXT = priorNext;
+    if (priorNextUpstream === undefined) delete process.env.VANTAGE_API_SECRET_NEXT_UPSTREAM;
+    else process.env.VANTAGE_API_SECRET_NEXT_UPSTREAM = priorNextUpstream;
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
   }
 });

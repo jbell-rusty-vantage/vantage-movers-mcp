@@ -109,9 +109,14 @@ export function authenticateMcpRequest(request: Request, family: "mcp" | "manage
     candidateSecret: env.VANTAGE_API_SECRET_NEXT,
     requireServerSecret: isProductionRuntime(env),
   });
-  if (decision.ok && env.VANTAGE_API_SECRET_NEXT?.trim()) {
-    const slot = secretsEqual(decision.secret, env.VANTAGE_API_SECRET!.trim()) ? "current" : "candidate";
-    console.info(JSON.stringify({ msg: "auth.rotation.match", family, slot, deployment: env.VERCEL_DEPLOYMENT_ID }));
-  }
-  return decision;
+  if (!decision.ok || !env.VANTAGE_API_SECRET_NEXT?.trim()) return decision;
+
+  const slot = secretsEqual(decision.secret, env.VANTAGE_API_SECRET!.trim()) ? "current" : "candidate";
+  console.info(JSON.stringify({ msg: "auth.rotation.match", family, slot, deployment: env.VERCEL_DEPLOYMENT_ID }));
+
+  // An MCP-only candidate can use a separate credential for the main API.
+  const upstreamSecret = env.VANTAGE_API_SECRET_NEXT_UPSTREAM?.trim();
+  return slot === "candidate" && upstreamSecret
+    ? { ok: true, secret: upstreamSecret }
+    : decision;
 }
