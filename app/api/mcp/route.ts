@@ -1,9 +1,5 @@
 import { createMcpHandler } from "mcp-handler";
-import {
-  authenticateApiSecret,
-  extractApiSecretFromRequest,
-  isProductionRuntime,
-} from "@/lib/auth";
+import { authenticateMcpRequest } from "@/lib/auth";
 import { runWithRequestContext } from "@/lib/request-context";
 import { registerVantageTools } from "@/lib/tools/register";
 import { VANTAGE_SERVER_INSTRUCTIONS } from "@/lib/company";
@@ -31,11 +27,7 @@ function unauthorizedResponse(status: number, error: string) {
 }
 
 async function handleMcp(request: Request) {
-  const decision = authenticateApiSecret({
-    provided: extractApiSecretFromRequest(request),
-    expectedSecret: process.env.VANTAGE_API_SECRET,
-    requireServerSecret: isProductionRuntime(),
-  });
+  const decision = authenticateMcpRequest(request, "mcp");
 
   if (!decision.ok) {
     return unauthorizedResponse(decision.status, decision.error);

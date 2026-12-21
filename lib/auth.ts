@@ -65,12 +65,14 @@ export type AuthDecision =
 export function authenticateApiSecret(input: {
   provided?: ExtractedApiSecret;
   expectedSecret?: string;
+  candidateSecret?: string;
   requireServerSecret?: boolean;
 }): AuthDecision {
   const expected = input.expectedSecret?.trim();
+  const candidate = input.candidateSecret?.trim();
   const provided = input.provided?.secret.trim();
 
-  if (input.requireServerSecret && !expected) {
+  if ((input.requireServerSecret || candidate) && !expected) {
     return {
       ok: false,
       status: 500,
@@ -87,7 +89,7 @@ export function authenticateApiSecret(input: {
     };
   }
 
-  if (expected && !secretsEqual(provided, expected)) {
+  if (expected && !secretsEqual(provided, expected) && !(candidate && secretsEqual(provided, candidate))) {
     return { ok: false, status: 401, error: "Unauthorized" };
   }
 
@@ -98,4 +100,23 @@ export type EnvMap = Record<string, string | undefined>;
 
 export function isProductionRuntime(env: EnvMap = process.env): boolean {
   return env.VERCEL_ENV === "production";
+}
+
+export function authenticateMcpRequest(request: Request, family: "mcp" | "manager-mcp", env: EnvMap = process.env): AuthDecision {
+  const decision = authenticateApiSecret({
+    provided: extractApiSecretFromRequest(request),
+    expectedSecret: env.VANTAGE_API_SECRET,
+    candidateSecret: env.VANTAGE_API_SECRET_NEXT,
+    requireServerSecret: isProductionRuntime(env),
+  });
+  if (!decision.ok || !env.VANTAGE_API_SECRET_NEXT?.trim()) return decision;
+
+  const slot = secretsEqual(decision.secret, env.VANTAGE_API_SECRET!.trim()) ? "current" : "candidate";
+  console.info(JSON.stringify({ msg: "auth.rotation.match", family, slot, deployment: env.VERCEL_DEPLOYMENT_ID }));
+
+  // An MCP-only candidate can use a separate credential for the main API.
+  const upstreamSecret = env.VANTAGE_API_SECRET_NEXT_UPSTREAM?.trim();
+  return slot === "candidate" && upstreamSecret
+    ? { ok: true, secret: upstreamSecret }
+    : decision;
 }
