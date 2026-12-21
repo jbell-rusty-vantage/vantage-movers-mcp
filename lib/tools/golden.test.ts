@@ -277,3 +277,18 @@ test("G32: invalid ranking pages, page sizes and unknown source breakdowns fail 
     assert.ok(actual.error || actual.result?.isError, JSON.stringify(args));
   }
 }));
+
+test("manager booking verifier returns exact internal evidence without customer details", () => fixture([
+  { path: `/api/v1/admin/booked-leads/${BOOKING}`, data: success(booking) },
+  { path: `${PREFIX}/lead`, data: success({
+    ...history, lead: { ...history.lead, booked_id: BOOKING, job_no: booking.job_no }, bookings: [booking],
+  }) },
+], async ({ tool }) => {
+  const { wire, body } = await tool("verify_booking_evidence", { id: BOOKING });
+  assert.equal(wire.isError, false);
+  assert.equal(body.data.data.verdict, "consistent");
+  assert.equal(body.data.data.binder_cents, 100000);
+  assert.equal(body.data.data.external_checks.processor_settlement, "unchecked");
+  assert.equal(JSON.stringify(body).includes(PHONE), false);
+  assert.equal(JSON.stringify(body).includes("Fixture Alice"), false);
+}));

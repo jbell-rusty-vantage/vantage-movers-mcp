@@ -119,8 +119,80 @@ export async function traceBookingOrigin(input: z.infer<typeof businessRecordInp
   }
   return { ...booking, evidence_coverage: history.evidence_coverage, data: { ok: true, data: { booking: value, origin_status: "linked_lead", lead_history: historyEnvelope.data, limitation: "History contains retained canonical evidence; missing provenance is not inferred." } } };
 }
+const asId = (v: unknown) => typeof v === "string" && oid.safeParse(v).success ? v.toLowerCase() : null;
+const job = (v: unknown) => typeof v === "string" && /^[a-z0-9-]{1,32}$/i.test(v.trim()) ? v.trim().toUpperCase() : null;
+function cents(v: unknown) {
+  if (typeof v !== "number" || !Number.isFinite(v)) return null;
+  const n = Math.round(v * 100);
+  return Number.isSafeInteger(n) && n / 100 === v ? n : null;
+}
+function compare(a: unknown, b: unknown) {
+  return a == null || b == null ? "missing" : a === b ? "match" : "conflict";
+}
+const dayOf = (v: unknown) => {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}(T|$)/.test(v)) return null;
+  const date = v.slice(0, 10);
+  return day.safeParse(date).success ? date : null;
+};
+
+/** Compare two projections of the same system, never independent proof of payment. */
+export async function verifyBookingEvidence(input: z.infer<typeof businessRecordInputSchema>, api: Api = vantageApi) {
+  const requested = businessRecordInputSchema.parse(input).id.toLowerCase();
+  const trace = await traceBookingOrigin(input, api);
+  const result = record(record(trace.data)?.data);
+  const booking = record(result?.booking);
+  // Never echo an upstream error body or a different booking's details.
+  if (!trace.ok || !booking || asId(booking._id ?? booking.id) !== requested) {
+    return { ok: false, status: trace.status, data: { ok: false, error: "Requested booking or exact lead history could not be verified" } };
+  }
+  const history = record(result?.lead_history);
+  const lead = record(history?.lead);
+  const bookings = Array.isArray(history?.bookings) ? history.bookings.map(record) : [];
+  const matches = bookings.filter(row => asId(row?.id ?? row?._id) === requested);
+  const copy = matches.length === 1 ? matches[0] : null;
+  const binder = cents(booking.total_binder_amount), deposit = cents(booking.deposit_amount);
+  const checks = {
+    booking_id: "match",
+    linked_lead: lead ? "match" : "missing", // trace checked model and id
+    lead_booked_id: compare(requested, asId(lead?.booked_id)),
+    history_booking_id: matches.length > 1 ? "conflict" : copy ? "match" : "missing",
+    lead_job: compare(job(booking.job_no), job(lead?.job_no)),
+    history_job: compare(job(booking.job_no), job(copy?.job_no)),
+    book_date: compare(dayOf(booking.book_date), dayOf(copy?.book_date)),
+    binder_cents: compare(binder, cents(copy?.total_binder_amount)),
+    deposit_cents: compare(deposit, cents(copy?.deposit_amount)),
+  };
+  const values = Object.values(checks);
+  const verdict = values.includes("conflict") ? "review" : values.includes("missing") ? "insufficient_evidence" : "consistent";
+  const timeline: { event: string; date: string; basis: string }[] = [];
+  function add(event: string, raw: unknown, basis: string) {
+    const date = dayOf(raw);
+    if (date) timeline.push({ event, date, basis });
+  }
+  add("lead_received", lead?.timestamp, "stored_date_prefix");
+  add("booked", booking.book_date, "business_date");
+  add("booking_saved", booking.createdAt, "stored_date_prefix");
+  if (Array.isArray(history?.cancellations)) for (const item of history.cancellations) {
+    const row = record(item);
+    if (asId(row?.booked_lead) === requested) add("cancelled", row?.cancel_date, "business_date");
+  }
+  timeline.sort((a, b) => a.date.localeCompare(b.date));
+  return { ok: true, status: trace.status, data: { ok: true, data: {
+    booking_id: requested, job_no: job(booking.job_no), binder_cents: binder, deposit_cents: deposit,
+    origin_status: result?.origin_status, verdict, checks, timeline,
+    comparison: { lead_job: job(lead?.job_no), history_job: job(copy?.job_no),
+      binder_cents: cents(copy?.total_binder_amount), deposit_cents: cents(copy?.deposit_amount) },
+    coverage: { complete_history: "not_guaranteed", history_bookings_returned: history ? bookings.length : null,
+      history_booking_limit: 10, source: "Vantage booking and bounded linked lead history",
+      limitation: "Internal consistency only. Different jobs may be an approved Form/Call pairing. Review before changing credit." },
+    external_checks: { granot_live: "unchecked", ringcentral_audio: "unchecked", google_sheets: "unchecked",
+      processor_settlement: "unchecked", bank: "unchecked" },
+  } } };
+}
+
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 export const BUSINESS_TOOLS = [
+  { name: "verify_booking_evidence", title: "Verify booking evidence", description: "Compare an official booking by exact id with its linked lead and retained history. Returns internal checks, cents, a minimal timeline, and unchecked external systems. A job difference warrants review and may be intentional. Does not establish settlement.", inputSchema: businessRecordInputSchema, run: verifyBookingEvidence, annotations },
   { name: "get_business_analytics", title: "Get business analytics", description: "Read canonical Insights overview, sources, team or bookings; New York dates, comparisons, live pricing, definitions and quality. Whole-filter scorecards remain intact. Ranking arrays use page/page_size (default2); follow report_scope arrays has_next_page. Sources selects source_breakdown (companies includes feed children, or move type/states/lanes). Sparkline series omitted unless include_series. Rates are fractions, money dollars.", inputSchema: businessAnalyticsInputSchema, run: getBusinessAnalytics, annotations },
   { name: "list_bookings", title: "List bookings", description: "Browse official Bookings with pagination and verified source, agent, date and amount filters. Use start_date/end_date for complete business days on book_date (default), stored as UTC calendar dates. from/to are inclusive stored timestamps; createdAt is a real instant. local values: local or long_distance. Returns total and has_next_page.", inputSchema: listBookingsInputSchema, run: listBookings, annotations },
   { name: "get_booking", title: "Get booking", description: "Read an official Booking by Mongo id, including canonical populated linked records. This is an official Booking, distinct from an intake proposal.", inputSchema: businessRecordInputSchema, run: getBooking, annotations },

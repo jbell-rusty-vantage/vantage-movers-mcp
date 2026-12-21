@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { VantageApiRequest, vantageApi } from "../vantage-api";
-import { BUSINESS_TOOLS, businessAnalyticsInputSchema, listBookingsInputSchema, listCancellationsInputSchema, getBusinessAnalytics, listBookings, listCancellations, getReportingCatalog, traceBookingOrigin } from "./business";
+import { BUSINESS_TOOLS, businessAnalyticsInputSchema, listBookingsInputSchema, listCancellationsInputSchema, getBusinessAnalytics, listBookings, listCancellations, getReportingCatalog, verifyBookingEvidence, traceBookingOrigin } from "./business";
 const id = "aaaaaaaaaaaaaaaaaaaaaaaa";
 function fake(responses: unknown[], statuses: number[] = []) {
   const requests: VantageApiRequest[] = [];
@@ -94,7 +94,7 @@ test("trace does not infer a Lead from phone or job and preserves explicit histo
   assert.deepEqual((failed.data as any).history_error, { ok: false, error: "Disabled" });
 });
 test("business catalog advertises only read-only tools", () => {
-  assert.equal(BUSINESS_TOOLS.length, 7);
+  assert.equal(BUSINESS_TOOLS.length, 8);
   assert.ok(BUSINESS_TOOLS.every(t => t.annotations.readOnlyHint && !t.annotations.destructiveHint));
 });
 test("referral and unknown origin remain distinct; a failed Booking read stops tracing", async () => {
@@ -109,4 +109,42 @@ test("referral and unknown origin remain distinct; a failed Booking read stops t
   assert.equal(result.ok, false);
   assert.equal(result.status, 404);
   assert.equal(requests.length, 1);
+});
+
+test("verify exact booking history in cents and return only a minimized timeline", async () => {
+  const row = { _id: id, job_no: "P123", book_date: "2026-10-06", total_binder_amount: 12.34, deposit_amount: 0 };
+  const booking = { ...row, lead_model: "CallLead", lead_ref: id, customer_name: "private" };
+  const lead = { model: "CallLead", id, booked_id: id, job_no: row.job_no, timestamp: "2026-10-05T20:00:00Z", name: "private" };
+  const read = async (bookings: unknown[], exactLead = lead) => {
+    const { api, requests } = fake([{ ok: true, data: booking }, { ok: true, data: {
+      lead: exactLead, bookings, cancellations: [{ booked_lead: id, cancel_date: "2026-10-07" },
+        { booked_lead: "bbbbbbbbbbbbbbbbbbbbbbbb", cancel_date: "2026-11-01" }],
+    } }]);
+    const result = await verifyBookingEvidence({ id }, api);
+    assert.equal(requests.length, 2);
+    assert.ok(requests.every(request => request.method === "GET"));
+    assert.doesNotMatch(JSON.stringify(result), /private/);
+    return result.data.data!;
+  };
+  const valid = await read([row]);
+  assert.equal(valid.verdict, "consistent");
+  assert.equal(valid.binder_cents, 1234);
+  assert.equal(valid.deposit_cents, 0);
+  assert.deepEqual(valid.timeline.map(x => x.event), ["lead_received", "booked", "cancelled"]);
+  assert.ok(Object.values(valid.external_checks).every(value => value === "unchecked"));
+  assert.equal((await read([{ ...row, deposit_amount: 0.01 }])).verdict, "review");
+  assert.equal((await read([row], { ...lead, job_no: "123" })).verdict, "review");
+  assert.equal((await read([row, row])).verdict, "review");
+  assert.equal((await read([{ ...row, _id: "bbbbbbbbbbbbbbbbbbbbbbbb" }])).verdict, "insufficient_evidence");
+  assert.equal((await read([{ ...row, deposit_amount: 0.001 }])).verdict, "insufficient_evidence");
+});
+test("verify reports absent origin and suppresses errors and wrong records", async () => {
+  const { api } = fake([{ ok: true, data: { _id: id, is_referral_booking: true } }]);
+  const report = await verifyBookingEvidence({ id }, api);
+  assert.equal(report.data.data?.origin_status, "referral");
+  assert.equal(report.data.data?.verdict, "insufficient_evidence");
+  const other = fake([{ ok: true, data: { _id: "bbbbbbbbbbbbbbbbbbbbbbbb", name: "private" } }]);
+  const result = await verifyBookingEvidence({ id }, other.api);
+  assert.equal(result.ok, false);
+  assert.doesNotMatch(JSON.stringify(result), /private/);
 });

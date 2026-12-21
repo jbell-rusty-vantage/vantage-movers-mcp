@@ -54,7 +54,7 @@ await scenario("initialize-and-read-only-tool-discovery", async () => {
   const required = [
     "vantage_health", "search_leads", "list_leads", "get_lead",
     "find_contact_number", "find_lead_candidates", "get_lead_history",
-    "get_business_analytics", "get_reporting_catalog", "trace_booking_origin",
+    "get_business_analytics", "get_reporting_catalog", "trace_booking_origin", "verify_booking_evidence",
     "list_bookings", "get_booking", "list_cancellations", "get_cancellation",
   ];
   check(list.result.tools.every((tool: any) => tool.annotations?.readOnlyHint === true && tool.annotations.destructiveHint === false), "manager-read-only-hints");
@@ -143,6 +143,13 @@ await scenario("exact-booking-origin-with-history-coverage", async () => {
   check(["linked_lead", "leadless", "referral", "unknown"].includes(trace.origin_status));
   if (trace.origin_status === "linked_lead") check(trace.lead_history.lead && result.evidence_coverage.complete_history === "not_guaranteed");
   else check(trace.lead_history === null);
+});
+await scenario("deterministic-booking-evidence", async () => {
+  const result = await tool("verify_booking_evidence", { id: id(booking) });
+  const report = result.data.data;
+  check(report.booking_id === id(booking) && report.checks.booking_id === "match");
+  check(["consistent", "review", "insufficient_evidence"].includes(report.verdict));
+  check(report.external_checks.processor_settlement === "unchecked" && Array.isArray(report.timeline));
 });
 await scenario("official-cancellation-and-refund-detail", async () => {
   const response = await tool("list_cancellations", { limit: 1, page: 1 });

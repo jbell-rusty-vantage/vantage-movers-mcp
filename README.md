@@ -21,9 +21,12 @@ Configure a Streamable HTTP client with URL https://vantage-movers-mcp.vercel.ap
 | get_reporting_catalog | Source Companies, Source Granularities, reps and merchants including inactive entries. Cached five minutes; failed subcatalog loads can appear empty. |
 | list_bookings / get_booking | Paginated official Bookings and exact detail. |
 | list_cancellations / get_cancellation | Paginated official Cancellations and exact detail. |
+| verify_booking_evidence | Pass an exact booking id from list_bookings. Compares IDs, lead link, jobs, dates, binder and deposit in integer cents. Returns a minimal timeline and explicitly unchecked external sources. |
 | trace_booking_origin | Booking → exact saved Lead model/id → canonical history. Distinguishes Referral, Leadless and unknown origin; no same-phone inference. |
 | find_contact_number / find_lead_candidates | Number call rollup, current Lead link, other Leads, candidate identities and Owner exclusions. |
 | get_lead_history | Canonical Lead facts, changes, exact-job Granot evidence, official outcomes and message metadata. |
+
+The evidence verdict is deterministic. `consistent` means that the checked Vantage projections agree. It does not establish that money settled. `review` flags a conflict, including a potentially legitimate second Granot job. `insufficient_evidence` includes missing links and bounded history. Missing or mismatched record identities from upstream may produce a tool error. No external reads beyond the same Vantage booking and history routes, AI requests or writes are involved.
 
 Business analytics and admin browse read **production**, regardless of MCP TEST_MODE. History follows the main server configuration. Money is dollars, rates are fractions. Source/receiver conversion follows a Lead cohort; period activity is a different basis. Preserve the API's definitions, comparison coverage and quality flags. Sales credit comes from Booking Agent Allocations, not current receiver assignment. Split-agent Booking counts do not sum to company distinct Bookings. Binder is not profit.
 
@@ -31,7 +34,7 @@ Analytics ranking arrays use page/page_size (default two rows per array) and rep
 
 The [golden query set](docs/GOLDEN-QUERIES.md) covers manager inspection scenarios. The read-only live verifier is ops/verify-manager-mcp.ts: run with the existing credential loaded privately and argument local or the production manager URL. It prints scenario results only, never customer records or credentials.
 
-For a full read-only production preflight, run `pwsh -File ops/Test-ProductionManager.ps1` on the provisioned Windows account. This uses the same Bearer authentication as the plugin, checks the 14 expected tools and API/database health, and prints only scenario receipts. The script requires Node 24 and installed dependencies. For a non-Windows client supply `VANTAGE_MCP_KEY` privately and run `node --import tsx ops/verify-manager-mcp.ts https://vantage-movers-mcp.vercel.app/api/manager-mcp`.
+For a full read-only production preflight, run `pwsh -File ops/Test-ProductionManager.ps1` on the provisioned Windows account. This uses the same Bearer authentication as the plugin, checks the 15 expected tools and API/database health, and prints only scenario receipts. The script requires Node 24 and installed dependencies. For a non-Windows client supply `VANTAGE_MCP_KEY` privately and run `node --import tsx ops/verify-manager-mcp.ts https://vantage-movers-mcp.vercel.app/api/manager-mcp`.
 
 The manager reads saved facts through the main API. History explicitly reports that it did not check live Granot, RingCentral audio, Google Sheets or processor settlement. A booking trace rejects a missing or mismatched history identity. Use separately authorized connections for independent verification.
 
