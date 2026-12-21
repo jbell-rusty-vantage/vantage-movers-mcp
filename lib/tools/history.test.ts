@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { toolTextResult } from "../json-result";
 import type { VantageApiRequest } from "../vantage-api";
 import {
   findContactNumber,
@@ -76,4 +77,36 @@ test("history tool catalog holds only the retained read-only tools", () => {
     // Retired capabilities must not be advertised: no analyses, conversations, assessments, Outreach or story.
     assert.ok(!/analys|conversations\b|assessment|outreach|running summary|\bstory\b/i.test(tool.description), tool.name);
   }
+});
+
+test("entity change paging validates query bounds and accepts legacy coverage", async () => {
+  const base = { model: "CallLead", id } as const;
+  for (const args of [{ change_limit: 0 }, { change_limit: 501 }, { change_limit: 1.5 }, { change_cursor: "" },
+    { change_cursor: "a&b" }, { changes_only: "true" }]) {
+    assert.equal(getLeadHistoryInputSchema.safeParse({ ...base, ...args }).success, false);
+  }
+  const { api, requests } = fakeApi();
+  const query = { ...base, change_limit: 500, change_cursor: "opaque-_a1", changes_only: true };
+  const result = await getLeadHistory(query, api);
+  assert.deepEqual(requests[0]?.query, query);
+  assert.equal(result.evidence_coverage.change_pagination, "unknown");
+  assert.equal(result.evidence_coverage.limits.entity_changes, 50);
+});
+
+test("change pages preserve complete cursor and reject skipped or repeated pages", async () => {
+  const query = { model: "FormLead", id, change_limit: 1, changes_only: true } as const;
+  const page = { limit: 1, returned: 1, has_more: true, next_cursor: "page2" };
+  const api = (changes: string[]) => (async () => ({
+    ok: true, status: 200, url: "/lead", data: { ok: true, data: { changes, change_page: page } },
+  })) as typeof import("../vantage-api").vantageApi;
+  const result = await getLeadHistory(query, api(["first"]));
+  assert.equal(result.evidence_coverage.change_pagination, "reported");
+  assert.equal(result.evidence_coverage.limits.entity_changes, 1);
+  assert.deepEqual(result.data, { ok: true, data: { changes: ["first"], change_page: page } });
+  await assert.rejects(getLeadHistory({ ...query, change_cursor: "page2" }, api(["first"])), /Invalid change page/);
+  await assert.rejects(getLeadHistory(query, api([])), /Invalid change page/);
+  const large = toolTextResult(await getLeadHistory(query, api(["X".repeat(30000)])));
+  assert.equal(large.isError, true);
+  assert.doesNotMatch(large.content[0].text, /page2/);
+  assert.match(large.content[0].text, /smaller change_limit/);
 });

@@ -99,6 +99,15 @@ for (const kind of ["form", "call"]) {
     check(Array.isArray(history.data.data.changes) && !("granot_observations" in history.data.data), "history-uses-business-facts");
     const checks = history.evidence_coverage.external_checks_performed;
     check(["granot_live", "ringcentral_audio", "google_sheets", "processor_settlement"].every(key => checks?.[key] === false), "external-evidence-boundaries");
+    if (process.env.VANTAGE_VERIFY_CHANGE_PAGING === "1") {
+      const args = { model: kind === "form" ? "FormLead" : "CallLead", id: id(lead), change_limit: 1, changes_only: true };
+      const first = (await tool("get_lead_history", args)).data.data;
+      check(first.change_page?.limit === 1 && first.change_page.returned === first.changes.length, "change-page-contract");
+      if (first.change_page.has_more) {
+        const next = (await tool("get_lead_history", { ...args, change_cursor: first.change_page.next_cursor })).data.data;
+        check(next.change_page?.limit === 1 && next.changes.length === 1 && next.changes[0].id !== first.changes[0].id, "change-cursor-advances");
+      }
+    }
     if (kind === "form") form = history.data.data; else call = history.data.data;
   });
 }

@@ -33,7 +33,22 @@ export const findLeadCandidatesInputSchema = z
   .strict()
   .refine(...exactlyOne(["phone", "contact_number_id"], "Provide exactly one of phone or contact_number_id"));
 
-export const getLeadHistoryInputSchema = z.object({ model: leadModel, id: oid }).strict();
+const changeLimit = z.number().int().min(1).max(500);
+const changeCursor = z.string().min(1).max(2048).regex(/^[A-Za-z0-9_-]+$/);
+export const getLeadHistoryInputSchema = z.object({
+  model: leadModel, id: oid,
+  change_limit: changeLimit.optional().describe("Entity changes per page (default 50). Retry smaller if too large."),
+  change_cursor: changeCursor.optional().describe("Opaque next_cursor from the last complete page for this exact lead."),
+  changes_only: z.boolean().optional().describe("Request just the changes page, particularly on follow-up reads."),
+}).strict();
+
+const historyPageSchema = z.object({
+  changes: z.array(z.unknown()),
+  change_page: z.object({
+    limit: changeLimit, returned: z.number().int().min(0).max(500),
+    has_more: z.boolean(), next_cursor: changeCursor.nullable(),
+  }),
+});
 
 export type HistoryApi = typeof vantageApi;
 
@@ -55,14 +70,26 @@ export async function findLeadCandidates(input: z.infer<typeof findLeadCandidate
 }
 
 export async function getLeadHistory(input: z.infer<typeof getLeadHistoryInputSchema>, api: HistoryApi = vantageApi) {
-  const result = await history(api, "/lead", { model: input.model, id: input.id });
+  // Omit unspecified pagination fields for compatibility with legacy servers.
+  const query = getLeadHistoryInputSchema.parse(input);
+  const result = await history(api, "/lead", query);
+  const page = z.object({ ok: z.literal(true), data: historyPageSchema }).safeParse(result.data);
+  const info = page.success ? page.data.data.change_page : null;
+  if (page.success && info && (info.returned !== page.data.data.changes.length ||
+      info.returned > info.limit || (query.change_limit !== undefined && query.change_limit !== info.limit) ||
+      (info.has_more ? !info.next_cursor || info.next_cursor === query.change_cursor || info.returned === 0 : info.next_cursor !== null))) {
+    throw new Error("Invalid change page. Stop pagination and retry the same cursor.");
+  }
   return { ...result, evidence_coverage: {
     complete_history: "not_guaranteed",
     source: "materialized_business_facts",
     includes_granot_observations: false,
     external_checks_performed: { granot_live: false, ringcentral_audio: false, google_sheets: false, processor_settlement: false },
-    limits: { contact_numbers: 50, entity_changes: 50, bookings: 10, cancellations: 10, lead_messages: 50 },
-    warning: "History is bounded. Treat missing or redacted history as unknown.",
+    change_pagination: info ? "reported" : "unknown",
+    limits: { contact_numbers: 50, entity_changes: info?.limit ?? 50, bookings: 10, cancellations: 10, lead_messages: 50 },
+    warning: info
+      ? "Follow change_page.next_cursor only from complete pages while has_more. Other history remains bounded."
+      : "No verified change_page. Pagination support and remaining changes are unknown. Do not advance a cursor.",
   } };
 }
 
@@ -88,7 +115,7 @@ export const HISTORY_TOOLS = [
     name: "get_lead_history",
     title: "Get lead history",
     description:
-      "Read a Lead's saved origin, current facts, linked Contact Numbers, Entity Changes, official Bookings and Cancellations, and message delivery metadata. Granot updates appear in the saved business facts. Use the limits in evidence_coverage when interpreting missing history.",
+      "Read a Lead's saved origin, current facts, linked Contact Numbers, Entity Changes, official Bookings and Cancellations, and message delivery metadata. Granot updates appear in the saved business facts. Use change_limit (1–500, default 50) and pass change_page.next_cursor as change_cursor with the same model/id while has_more. Use changes_only=true on later pages. If clipped retry the same cursor with fewer changes. Missing pagination is unknown.",
     inputSchema: getLeadHistoryInputSchema,
     run: getLeadHistory,
   },

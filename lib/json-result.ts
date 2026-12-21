@@ -39,6 +39,13 @@ export function toToolText(value: unknown, maxChars = DEFAULT_MAX_CHARS): string
   }
   const compact = JSON.stringify(redacted);
   if (compact.length <= maxChars) return compact;
+  // A server cursor points past the entire page. Never return it after
+  // dropping changes, or a client could silently skip the omitted records.
+  const payload = (redacted as { data?: { data?: { change_page?: unknown } } } | null)?.data?.data;
+  if (payload?.change_page) {
+    return JSON.stringify({ ok: false, error: "RESPONSE_TOO_LARGE", output_coverage: { complete: false },
+      instruction: "Do not advance. Retry get_lead_history with the same lead and cursor (omit for page one), a smaller change_limit and changes_only=true. If one change cannot fit, report incomplete evidence." });
+  }
   // Drop whole trailing records, never half a JSON document. Preserve summary fields
   // and report every omitted array so a sample cannot masquerade as a total.
   const omitted: Record<string, number> = {};
