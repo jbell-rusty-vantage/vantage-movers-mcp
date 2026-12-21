@@ -31,6 +31,10 @@ Analytics ranking arrays use page/page_size (default two rows per array) and rep
 
 The [golden query set](docs/GOLDEN-QUERIES.md) covers manager inspection scenarios. The read-only live verifier is ops/verify-manager-mcp.ts: run with the existing credential loaded privately and argument local or the production manager URL. It prints scenario results only, never customer records or credentials.
 
+For a full read-only production preflight, run `pwsh -File ops/Test-ProductionManager.ps1` on the provisioned Windows account. This uses the same Bearer authentication as the plugin, checks the 14 expected tools and API/database health, and prints only scenario receipts. The script requires Node 24 and installed dependencies. For a non-Windows client supply `VANTAGE_MCP_KEY` privately and run `node --import tsx ops/verify-manager-mcp.ts https://vantage-movers-mcp.vercel.app/api/manager-mcp`.
+
+The manager reads saved facts through the main API. History explicitly reports that it did not check live Granot, RingCentral audio, Google Sheets or processor settlement. A booking trace rejects a missing or mismatched history identity. Use separately authorized connections for independent verification.
+
 On a provisioned Windows account, run `pwsh -File ops/Read-ProductionFormLeads.ps1` to browse three recent Production Form Leads using the account-encrypted operator key. Use `-Endpoint mcp` to check the administrative endpoint.
 
 Booking/Cancellation browse accepts start_date/end_date for full business dates on default Book/Cancel Date fields, stored as UTC calendar dates. Actual timestamp fields use explicit from/to instants. Do not mix modes or confuse these stored calendar dates with true New York midnight instants.

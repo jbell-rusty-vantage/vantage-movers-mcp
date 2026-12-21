@@ -5,7 +5,7 @@ const target = process.argv[2] ?? "local";
 if (target !== "local" && target !== "https://vantage-movers-mcp.vercel.app/api/manager-mcp") {
   throw new Error("Only local handler or the known production manager URL is supported");
 }
-const secret = process.env.VANTAGE_API_SECRET;
+const secret = target === "local" ? process.env.VANTAGE_API_SECRET : process.env.VANTAGE_MCP_KEY ?? process.env.VANTAGE_API_SECRET;
 if (!secret) throw new Error("Configure the existing API credential privately before running");
 let sequence = 0;
 let passed = 0;
@@ -18,8 +18,9 @@ function check(value: unknown, code = "assertion"): asserts value {
 async function rpc(method: string, params: Record<string, unknown> = {}, credential = secret) {
   const request = new Request(target === "local" ? "http://localhost/api/manager-mcp" : target, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "x-api-secret": credential!, "mcp-protocol-version": "2025-03-26" },
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${credential}`, "mcp-protocol-version": "2025-03-26" },
     body: JSON.stringify({ jsonrpc: "2.0", id: ++sequence, method, params }),
+    redirect: "error",
     signal: AbortSignal.timeout(45_000),
   });
   const response = target === "local" ? await POST(request) : await fetch(request);
@@ -50,7 +51,18 @@ await scenario("initialize-and-read-only-tool-discovery", async () => {
   check(init.result?.serverInfo.name === "vantage-movers-manager");
   const list = await rpc("tools/list");
   const names: string[] = list.result.tools.map((t: any) => t.name);
-  check(names.includes("trace_booking_origin") && !names.some(name => /^(create_|update_|delete_|mongo_)/.test(name)));
+  const required = [
+    "vantage_health", "search_leads", "list_leads", "get_lead",
+    "find_contact_number", "find_lead_candidates", "get_lead_history",
+    "get_business_analytics", "get_reporting_catalog", "trace_booking_origin",
+    "list_bookings", "get_booking", "list_cancellations", "get_cancellation",
+  ];
+  check(list.result.tools.every((tool: any) => tool.annotations?.readOnlyHint === true && tool.annotations.destructiveHint === false), "manager-read-only-hints");
+  check(names.length === required.length && required.every(name => names.includes(name)), "manager-tool-contract");
+});
+await scenario("main-api-and-database-health", async () => {
+  const response = await tool("vantage_health");
+  check(response.ok && response.health.ok && response.db.ok, "api-and-database-available");
 });
 await scenario("six-review-prompts-available", async () => {
   const list = await rpc("prompts/list");
@@ -85,6 +97,8 @@ for (const kind of ["form", "call"]) {
     check(history.data.data.lead && history.evidence_coverage.complete_history === "not_guaranteed", "history-has-lead-and-coverage");
     check(history.evidence_coverage.source === "materialized_business_facts" && history.evidence_coverage.includes_granot_observations === false, "materialized-history-contract");
     check(Array.isArray(history.data.data.changes) && !("granot_observations" in history.data.data), "history-uses-business-facts");
+    const checks = history.evidence_coverage.external_checks_performed;
+    check(["granot_live", "ringcentral_audio", "google_sheets", "processor_settlement"].every(key => checks?.[key] === false), "external-evidence-boundaries");
     if (kind === "form") form = history.data.data; else call = history.data.data;
   });
 }

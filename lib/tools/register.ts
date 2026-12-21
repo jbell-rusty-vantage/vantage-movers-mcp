@@ -37,6 +37,8 @@ import {
   mongoListDatabasesTool,
 } from "./mongo-ops";
 
+const readAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
+
 function wrap<T>(run: (input: T) => Promise<unknown>) {
   return async (input: T) => {
     try {
@@ -52,6 +54,7 @@ export function registerVantageTools(server: McpServer, options: { manager?: boo
     "vantage_health",
     {
       title: "Vantage API health",
+      annotations: readAnnotations,
       description:
         "Ping the Vantage / Granot backend health and database endpoints.",
       inputSchema: z.object({}).strict(),
@@ -73,6 +76,7 @@ export function registerVantageTools(server: McpServer, options: { manager?: boo
     "search_leads",
     {
       title: "Search leads",
+      annotations: readAnnotations,
       description:
         "Scored identity search for Form Leads or Call Leads. Use this to resolve a person by phone, email, name, Tracking Reference, or Job Number. Writes never go through this tool.",
       inputSchema: searchLeadsInputSchema,
@@ -84,6 +88,7 @@ export function registerVantageTools(server: McpServer, options: { manager?: boo
     "list_leads",
     {
       title: "List leads",
+      annotations: readAnnotations,
       description:
         "Browse recent Form Leads or Call Leads with optional text and source filters. Distinct from scored search_leads.",
       inputSchema: listLeadsInputSchema,
@@ -95,6 +100,7 @@ export function registerVantageTools(server: McpServer, options: { manager?: boo
     "get_lead",
     {
       title: "Get lead",
+      annotations: readAnnotations,
       description: "Fetch one Form Lead or Call Lead by Mongo id. Call detail uses the production Admin read; Form detail follows the main server database configuration.",
       inputSchema: getLeadInputSchema,
     },
@@ -139,7 +145,7 @@ export function registerVantageTools(server: McpServer, options: { manager?: boo
     server.registerTool(
       tool.name,
       { title: tool.title, description: tool.description, inputSchema: tool.inputSchema,
-        annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true } },
+        annotations: readAnnotations },
       wrap(tool.run as (input: unknown) => Promise<unknown>),
     );
   }

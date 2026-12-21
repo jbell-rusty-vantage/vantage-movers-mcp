@@ -62,6 +62,9 @@ test("history tool results are the formatted API result", async () => {
   assert.equal(result.evidence_coverage.complete_history, "not_guaranteed");
   assert.equal(result.evidence_coverage.source, "materialized_business_facts");
   assert.equal(result.evidence_coverage.includes_granot_observations, false);
+  assert.deepEqual(result.evidence_coverage.external_checks_performed, {
+    granot_live: false, ringcentral_audio: false, google_sheets: false, processor_settlement: false,
+  });
   assert.deepEqual(result.evidence_coverage.limits, { contact_numbers: 50, entity_changes: 50, bookings: 10, cancellations: 10, lead_messages: 50 });
 });
 

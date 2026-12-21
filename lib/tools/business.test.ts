@@ -56,13 +56,25 @@ test("browse and catalog use secret-accessible GET routes with pagination", asyn
 });
 test("trace follows only the populated canonical Lead link", async () => {
   const booking = { lead_model: "FormLead", lead_ref: { _id: id }, phone_number: "5551234567" };
-  const { api, requests } = fake([{ ok: true, data: booking }, { ok: true, data: { changes: [] } }]);
+  const { api, requests } = fake([{ ok: true, data: booking }, { ok: true, data: { lead: { model: "FormLead", id }, changes: [] } }]);
   const result = await traceBookingOrigin({ id }, api);
   assert.equal(result.ok, true);
   assert.equal((result as any).evidence_coverage.complete_history, "not_guaranteed");
   assert.deepEqual(requests[1]?.query, { model: "FormLead", id });
   assert.equal(requests[1]?.path, "/api/v1/internal/sales-intelligence/history/lead");
 });
+test("trace rejects missing and conflicting history identities without returning unrelated evidence", async () => {
+  for (const lead of [null, { model: "CallLead", id }, { model: "FormLead", id: "ffffffffffffffffffffffff" }]) {
+    const { api } = fake([
+      { ok: true, data: { lead_model: "FormLead", lead_ref: id } },
+      { ok: true, data: { lead, changes: ["unrelated"] } },
+    ]);
+    const result = await traceBookingOrigin({ id }, api);
+    assert.equal(result.ok, false);
+    assert.doesNotMatch(JSON.stringify(result), /unrelated|linked_lead/);
+  }
+});
+
 test("business dates span complete stored UTC dates without applying New York offsets", async () => {
   const { api, requests } = fake([{ ok: true, data: [] }]);
   await listBookings(listBookingsInputSchema.parse({ start_date: "2026-11-01", end_date: "2026-11-02" }), api);

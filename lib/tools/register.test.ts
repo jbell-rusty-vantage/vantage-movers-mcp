@@ -65,7 +65,12 @@ test("general endpoint offers tools and manager prompts, with reporting instruct
 
 test("manager endpoint exposes business reads and prompts without mutations or Mongo", () =>
   withSecret(async () => {
-    const names = (await rpc(await managerPOST(rpcRequest("tools/list")))).result.tools.map((t: { name: string }) => t.name);
+    const tools = (await rpc(await managerPOST(rpcRequest("tools/list")))).result.tools;
+    for (const tool of tools) {
+      assert.equal(tool.annotations.readOnlyHint, true, tool.name);
+      assert.equal(tool.annotations.destructiveHint, false, tool.name);
+    }
+    const names = tools.map((t: { name: string }) => t.name);
     assert.ok(names.includes("trace_booking_origin"));
     assert.ok(names.includes("get_business_analytics"));
     assert.ok(names.includes("get_lead_history"));

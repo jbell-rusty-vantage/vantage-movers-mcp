@@ -111,6 +111,12 @@ export async function traceBookingOrigin(input: z.infer<typeof businessRecordInp
   const history = await getLeadHistory({ model, id: id as string }, api);
   const historyEnvelope = record(history.data);
   if (!history.ok || historyEnvelope?.ok !== true) return { ...history, ok: false, data: { ok: false, error: "Linked Lead history could not be read", booking: value, history_error: history.data } };
+  const lead = record(record(historyEnvelope.data)?.lead);
+  // The history service can use a different database scope from Admin reads.
+  // Never attribute another lead's evidence to a production booking.
+  if (lead?.model !== model || typeof lead.id !== "string" || lead.id.toLowerCase() !== (id as string).toLowerCase()) {
+    return { ...booking, ok: false, data: { ok: false, error: "History did not confirm the saved Lead model and id", booking: value } };
+  }
   return { ...booking, evidence_coverage: history.evidence_coverage, data: { ok: true, data: { booking: value, origin_status: "linked_lead", lead_history: historyEnvelope.data, limitation: "History contains retained canonical evidence; missing provenance is not inferred." } } };
 }
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };

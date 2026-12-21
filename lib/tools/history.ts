@@ -60,6 +60,7 @@ export async function getLeadHistory(input: z.infer<typeof getLeadHistoryInputSc
     complete_history: "not_guaranteed",
     source: "materialized_business_facts",
     includes_granot_observations: false,
+    external_checks_performed: { granot_live: false, ringcentral_audio: false, google_sheets: false, processor_settlement: false },
     limits: { contact_numbers: 50, entity_changes: 50, bookings: 10, cancellations: 10, lead_messages: 50 },
     warning: "History is bounded. Treat missing or redacted history as unknown.",
   } };
