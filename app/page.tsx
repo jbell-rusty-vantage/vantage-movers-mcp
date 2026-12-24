@@ -20,7 +20,14 @@ export default function HomePage() {
         read-only business tools and six ready-to-use review prompts.
       </p>
 
-      <h2>Required MCP configuration</h2>
+      <h2>ChatGPT</h2>
+      <p>
+        Add <code>https://vantage-movers-mcp.vercel.app/api/manager-mcp</code> as a
+        custom MCP server with OAuth. The Owner signs in with their Vantage Admin
+        login. No key is needed.
+      </p>
+
+      <h2>Other clients</h2>
       <p>
         Send <code>VANTAGE_API_SECRET</code> on every request. The server copies
         that value into the <code>x-api-secret</code> header when it calls{" "}

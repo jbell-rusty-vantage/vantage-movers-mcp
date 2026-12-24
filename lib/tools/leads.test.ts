@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { buildVantageApiUrl } from "../vantage-api";
 import {
   createLeadInputSchema,
   deleteLeadInputSchema,
+  getLeadInputSchema,
+  updateLeadInputSchema,
   searchLeadsInputSchema,
 } from "./leads";
 
@@ -58,4 +61,17 @@ test("deleteLeadInputSchema requires an explicit confirm", () => {
     confirm: true,
   });
   assert.equal(parsed.confirm, true);
+});
+
+test("a lead id can't climb to another API route", () => {
+  for (const id of ["../admin/exports/form-leads.csv", "..%2fadmin", "65f0000000000000000000a1/../../x", "65f0000000000000000000a1?x=1", ""]) {
+    assert.equal(getLeadInputSchema.safeParse({ kind: "form", id }).success, false, id);
+    assert.equal(updateLeadInputSchema.safeParse({ kind: "form", id, patch: { name: "A" } }).success, false, id);
+    assert.equal(deleteLeadInputSchema.safeParse({ kind: "form", id, confirm: true }).success, false, id);
+  }
+  assert.equal(getLeadInputSchema.safeParse({ kind: "form", id: "65f0000000000000000000a1" }).success, true);
+  for (const path of ["/api/v1/form-leads/../admin/x", "/api/v1/form-leads/%2e%2e/admin", "/api/v1/form-leads/..\\admin"]) {
+    assert.throws(() => buildVantageApiUrl("https://api.example.test", path), /Invalid Vantage API path/, path);
+  }
+  assert.equal(buildVantageApiUrl("https://api.example.test/", "/api/v1/form-leads", { q: "a b" }), "https://api.example.test/api/v1/form-leads?q=a+b");
 });

@@ -14,6 +14,8 @@ export const MOVE_SIZES = [
 export const leadKindSchema = z.enum(["form", "call"]);
 export type LeadKind = z.infer<typeof leadKindSchema>;
 
+/** Mongo id only: this value becomes part of a URL path. */
+const leadId = z.string().trim().regex(/^[a-f\d]{24}$/i, "Use the 24-character lead id");
 const optionalString = z.string().trim().min(1).optional();
 
 function leadPaths(kind: LeadKind) {
@@ -55,7 +57,7 @@ export const listLeadsInputSchema = z
 export const getLeadInputSchema = z
   .object({
     kind: leadKindSchema,
-    id: z.string().trim().min(1),
+    id: leadId,
   })
   .strict();
 
@@ -152,7 +154,7 @@ export const createLeadInputSchema = z
 export const updateLeadInputSchema = z
   .object({
     kind: leadKindSchema,
-    id: z.string().trim().min(1),
+    id: leadId,
     patch: z.record(z.string(), z.unknown()).refine(
       (value) => Object.keys(value).length > 0,
       "patch must include at least one field",
@@ -163,7 +165,7 @@ export const updateLeadInputSchema = z
 export const deleteLeadInputSchema = z
   .object({
     kind: leadKindSchema,
-    id: z.string().trim().min(1),
+    id: leadId,
     confirm: z.literal(true),
     cascade: z.boolean().optional(),
   })

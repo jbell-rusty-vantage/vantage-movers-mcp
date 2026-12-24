@@ -41,6 +41,8 @@ export function buildVantageApiUrl(
 ): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const url = new URL(normalizedPath, `${baseUrl.replace(/\/+$/, "")}/`);
+  // A value carrying "../" would reach a different route with the server's key.
+  if (url.pathname !== normalizedPath.split(/[?#]/)[0]) throw new Error("Invalid Vantage API path");
   if (query) {
     for (const [key, value] of Object.entries(query)) {
       if (value === undefined || value === null) continue;
