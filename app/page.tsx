@@ -20,11 +20,12 @@ export default function HomePage() {
         read-only business tools and six ready-to-use review prompts.
       </p>
 
-      <h2>ChatGPT</h2>
+      <h2>ChatGPT, Codex and Claude</h2>
       <p>
         Add <code>https://vantage-movers-mcp.vercel.app/api/manager-mcp</code> as a
-        custom MCP server with OAuth. The Owner signs in with their Vantage Admin
-        login. No key is needed.
+        custom MCP server or connector with OAuth, or install the Vantage plugin in
+        Codex or Claude Code. The Owner signs in with their Vantage Admin login.
+        No key is needed.
       </p>
 
       <h2>Other clients</h2>
