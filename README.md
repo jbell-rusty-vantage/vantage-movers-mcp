@@ -11,13 +11,19 @@ Remote MCP for owner and manager reporting. Start with the [manager guide](docs/
 
 Production host: https://vantage-movers-mcp.vercel.app. New functionality requires deployment.
 
-Configure a Streamable HTTP client with URL https://vantage-movers-mcp.vercel.app/api/manager-mcp and an MCP key in the Authorization Bearer header or x-api-secret. Both endpoints accept the same client keys. ChatGPT uses a [Vantage login](#chatgpt-sign-in) instead. The manager endpoint restricts the available tools. The additional key can be scoped to MCP by configuring a separate server-only credential for its Main API requests.
+Configure a Streamable HTTP client with URL https://vantage-movers-mcp.vercel.app/api/manager-mcp and an MCP key in the Authorization Bearer header or x-api-secret. Both endpoints accept the same client keys. ChatGPT, Codex and Claude can use a [Vantage login](#sign-in-with-a-vantage-login) instead. The manager endpoint restricts the available tools. The additional key can be scoped to MCP by configuring a separate server-only credential for its Main API requests.
 
-### ChatGPT sign-in
+### Sign in with a Vantage login
 
-The manager endpoint also accepts a Vantage login, so ChatGPT can connect without a key. In ChatGPT, open Plugins, press plus, choose **Add custom MCP server**, enter `https://vantage-movers-mcp.vercel.app/api/manager-mcp` and pick OAuth. ChatGPT opens Vantage Admin, where the Owner signs in and allows read-only access. OpenAI decides which ChatGPT plans can add custom servers.
+The manager endpoint also accepts a Vantage login, so an app can connect without a key.
 
-Admin issues the tokens (`docs/implementation-map.md#connect-chatgpt` in `vantage-admin`) and [lib/oauth.ts](lib/oauth.ts) checks them: signature, issuer, this exact resource, expiry and the `vantage.read` scope. Calls to the main API then use this server's own `VANTAGE_API_SECRET`. `/api/mcp` accepts API keys only.
+- **Codex and Claude Code:** install the Vantage plugin 0.4.0 or later and authenticate its vantage-manager server.
+- **Claude apps:** add the address below as a custom connector with OAuth.
+- **ChatGPT on the web:** open Plugins, press plus, choose **Add custom MCP server**, enter `https://vantage-movers-mcp.vercel.app/api/manager-mcp` and pick OAuth. OpenAI decides which ChatGPT plans can add custom servers.
+
+The app opens Vantage Admin, where the Owner signs in and allows read-only access.
+
+Admin issues the tokens (`docs/implementation-map.md#connect-chatgpt-codex-or-claude` in `vantage-admin`) and [lib/oauth.ts](lib/oauth.ts) checks them: signature, issuer, this exact resource, expiry and the `vantage.read` scope. Calls to the main API then use this server's own `VANTAGE_API_SECRET`. `/api/mcp` accepts API keys only.
 
 ## Business tools
 
@@ -76,7 +82,7 @@ Production is CLI-only, not Git-connected. Follow the [deployment skill](../.age
 | VANTAGE_API_SECRET_NEXT | Optional additional key accepted by both MCP endpoints while the primary key remains valid |
 | VANTAGE_API_SECRET_NEXT_UPSTREAM | Optional server-only Main API key used for requests authenticated with the additional MCP key. Defaults to forwarding the additional key. |
 | VANTAGE_API_BASE_URL | Optional main API URL, defaults to production |
-| VANTAGE_ADMIN_ORIGIN | Optional Admin origin that issues ChatGPT sign-ins, defaults to production. Must equal Admin's ADMIN_PUBLIC_BASE_URL |
+| VANTAGE_ADMIN_ORIGIN | Optional Admin origin that issues the sign-ins, defaults to production. Must equal Admin's ADMIN_PUBLIC_BASE_URL |
 | VANTAGE_MCP_RESOURCE_URL | Optional public URL of the manager endpoint, defaults to production |
 | MONGO_URI | Atlas connection for technical Mongo tools only |
 | MONGO_DATABASE_NAME | Optional raw Mongo database override |
