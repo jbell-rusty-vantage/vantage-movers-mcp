@@ -60,7 +60,7 @@ export function secretsEqual(provided: string, expected: string): boolean {
 
 export type AuthDecision =
   | { ok: true; secret: string }
-  | { ok: false; status: 401 | 500; error: string };
+  | { ok: false; status: 401 | 500 | 503; error: string };
 
 export function authenticateApiSecret(input: {
   provided?: ExtractedApiSecret;

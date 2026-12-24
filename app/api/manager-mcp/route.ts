@@ -1,5 +1,6 @@
 import { createMcpHandler } from "mcp-handler";
 import { authenticateMcpRequest } from "@/lib/auth";
+import { authenticateAccessToken, readAccessToken, signInChallenge } from "@/lib/oauth";
 import { runWithRequestContext } from "@/lib/request-context";
 import { registerVantageTools } from "@/lib/tools/register";
 import { registerManagerPrompts } from "@/lib/prompts";
@@ -17,8 +18,12 @@ const handler = createMcpHandler((server) => {
 });
 
 async function handle(request: Request) {
-  const decision = authenticateMcpRequest(request, "manager-mcp");
-  if (!decision.ok) return Response.json({ ok: false, error: decision.error }, { status: decision.status });
+  const token = readAccessToken(request);
+  const decision = token ? await authenticateAccessToken(token) : authenticateMcpRequest(request, "manager-mcp");
+  if (!decision.ok) {
+    const headers = decision.status === 401 ? { "www-authenticate": signInChallenge(process.env, Boolean(token)) } : undefined;
+    return Response.json({ ok: false, error: decision.error }, { status: decision.status, headers });
+  }
   return runWithRequestContext({ apiSecret: decision.secret }, () => handler(request));
 }
 
