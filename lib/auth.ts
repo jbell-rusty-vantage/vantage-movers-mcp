@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import type { Actor } from "./request-context";
 
 export const API_SECRET_HEADER = "x-api-secret";
 
@@ -59,7 +60,7 @@ export function secretsEqual(provided: string, expected: string): boolean {
 }
 
 export type AuthDecision =
-  | { ok: true; secret: string }
+  | { ok: true; secret: string; actor?: Actor }
   | { ok: false; status: 401 | 500 | 503; error: string };
 
 export function authenticateApiSecret(input: {

@@ -20,6 +20,7 @@ import {
 import { HISTORY_TOOLS } from "./history";
 import { BUSINESS_TOOLS } from "./business";
 import { SALES_TOOLS } from "./sales";
+import { CHANGE_TOOLS, withWritePermission, writeMeta } from "./changes";
 import {
   mongoAggregateInputSchema,
   mongoAggregateTool,
@@ -160,9 +161,19 @@ export function registerVantageTools(server: McpServer, options: { manager?: boo
     );
   }
 
-  // The manager surface uses business reads only; technical Mongo exploration
-  // and administrative mutations remain on the original endpoint.
-  if (options.manager) return;
+  // The manager surface uses business reads and previewed changes only; technical Mongo
+  // exploration and the older administrative mutations remain on the original endpoint.
+  if (options.manager) {
+    // Visible to every client so it can offer to ask for the permission; each call checks it.
+    for (const tool of CHANGE_TOOLS) {
+      server.registerTool(
+        tool.name,
+        { title: tool.title, description: tool.description, inputSchema: tool.inputSchema, annotations: tool.annotations, _meta: writeMeta },
+        withWritePermission(tool.run as (input: unknown) => Promise<unknown>),
+      );
+    }
+    return;
+  }
 
   server.registerTool(
     "mongo_list_databases",

@@ -57,19 +57,24 @@ await scenario("initialize-and-read-only-tool-discovery", async () => {
     "get_business_analytics", "get_reporting_catalog", "trace_booking_origin", "verify_booking_evidence",
     "list_bookings", "get_booking", "list_cancellations", "get_cancellation",
     "list_sales_to_finalize", "compare_booking_records",
+    "preview_booking_change", "preview_lead_change", "preview_cancellation_change", "apply_change", "check_saved_record",
   ];
-  check(list.result.tools.every((tool: any) => tool.annotations?.readOnlyHint === true && tool.annotations.destructiveHint === false), "manager-read-only-hints");
+  check(list.result.tools.every((tool: any) => tool.annotations?.readOnlyHint === (tool.name !== "apply_change")), "only-apply-change-writes");
   check(names.length === required.length && required.every(name => names.includes(name)), "manager-tool-contract");
 });
 await scenario("main-api-and-database-health", async () => {
   const response = await tool("vantage_health");
   check(response.ok && response.health.ok && response.db.ok, "api-and-database-available");
 });
-await scenario("seven-prompts-available", async () => {
+await scenario("eight-prompts-available", async () => {
   const list = await rpc("prompts/list");
-  check(list.result?.prompts.length === 7);
+  check(list.result?.prompts.length === 8);
   const prompt = await rpc("prompts/get", { name: "source_to_booking_performance", arguments: { period: "last month" } });
   check(prompt.result?.messages[0].content.text.includes("cohort"));
+});
+await scenario("an-api-key-can-never-change-a-record", async () => {
+  const refused = await tool("preview_booking_change", { action: "delete", booking_id: "a".repeat(24) }, true);
+  check(refused.saved === false && /only read/.test(refused.error), "write-permission");
 });
 await scenario("sales-to-finalize-count-adds-up", async () => {
   const yesterday = new Date(Date.now() - 864e5).toLocaleDateString("en-CA", { timeZone: "America/New_York" });

@@ -2,7 +2,8 @@
 
 Remote owner/manager reporting and separate administrative tools. Shared vocabulary and owner policies live in ../CONTEXT.md and ../AGENTS.md.
 
-- /api/manager-mcp exposes read-only business tools and seven prompts; no raw Mongo or Lead mutations.
+- /api/manager-mcp exposes business reads, eight prompts and previewed changes to leads, bookings and cancellations; no raw Mongo.
+- Changes need the Owner's `vantage.write` sign-in. A preview is sealed in a change_token and only apply_change writes. API keys never write there.
 - /api/mcp retains those reads/prompts and administrative tools.
 - Both use the shared API secret; endpoint selection is not a separate credential or role boundary.
 - Main API owns reporting, Call admission/billability, live pricing, official outcomes and archive restoration. Do not reproduce those invariants in MCP aggregations.

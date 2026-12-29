@@ -17,7 +17,8 @@ export default function HomePage() {
       <p>
         Connect your assistant to review Lead origins, rep performance,
         official Bookings and Cancellations. The manager connection provides
-        read-only business tools and seven ready-to-use prompts.
+        business reports, eight ready-to-use prompts, and corrections to leads,
+        bookings and cancellations that the Owner approves one by one.
       </p>
 
       <h2>ChatGPT, Codex and Claude</h2>

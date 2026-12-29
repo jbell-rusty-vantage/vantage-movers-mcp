@@ -16,6 +16,7 @@ export type VantageApiRequest = {
   path: string;
   query?: VantageApiQuery;
   body?: unknown;
+  headers?: Record<string, string>;
 };
 
 export type VantageApiResponse<T = unknown> = {
@@ -74,7 +75,7 @@ export async function vantageApi<T = unknown>(
 
   const path = request.path.startsWith("/") ? request.path : `/${request.path}`;
   const url = buildVantageApiUrl(baseUrl, path, request.query);
-  const headers = buildVantageApiHeaders(apiSecret);
+  const headers = { ...request.headers, ...buildVantageApiHeaders(apiSecret) };
 
   const init: RequestInit = { method, headers };
   if (request.body !== undefined) {

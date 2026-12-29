@@ -15,7 +15,7 @@ test("the day's sales come from the server unchanged, with the next step for cli
   const result = await listSalesToFinalize({ date: "2026-12-28" }, reply(200, busy)) as Record<string, any>;
   assert.deepEqual(requests[0], { method: "GET", path: "/api/v1/admin/booking-sales-to-finalize", query: { from: "2026-12-28", to: "2026-12-28" } });
   assert.deepEqual(result.data, busy);
-  assert.match(result.next_step, /ready sales.*needs an answer.*can't file/);
+  assert.match(result.next_step, /ready sales.*needs an answer.*preview_booking_change/);
   assert.match(result.file_in_admin, /\/bookings\/precise$/);
   for (const [totals, expected] of [[{}, /no sales/], [{ on_sheet: 2, filed: 2 }, /Nothing is waiting/]] as const) {
     assert.match((await listSalesToFinalize({ date: "2026-12-28" }, reply(200, day(totals))) as Record<string, any>).next_step, expected);

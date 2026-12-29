@@ -6,7 +6,8 @@ import { POST } from "../../app/api/mcp/route";
 import { POST as managerPOST } from "../../app/api/manager-mcp/route";
 import { BUSINESS_TOOLS } from "./business";
 import { SALES_TOOLS } from "./sales";
-import { finalizeInstructions } from "../company";
+import { finalizeInstructions, saveInstructions, VANTAGE_MANAGER_INSTRUCTIONS } from "../company";
+import { CHANGE_TOOLS } from "./changes";
 
 const SECRET = "synthetic-broad-key";
 
@@ -61,17 +62,18 @@ test("general endpoint offers tools and manager prompts, with reporting instruct
     assert.deepEqual(Object.keys(init.result.capabilities).sort(), ["prompts", "tools"]);
     assert.match(init.result.instructions, /Vantage Movers LLC/);
     assert.match(init.result.instructions, /find_contact_number/);
-    assert.ok(finalizeInstructions.length <= 512 && init.result.instructions.startsWith(finalizeInstructions));
-    assert.equal((await rpc(await POST(rpcRequest("prompts/list")))).result.prompts.length, 7);
+    assert.ok(init.result.instructions.startsWith(finalizeInstructions));
+    assert.ok((finalizeInstructions + saveInstructions).length <= 512 && VANTAGE_MANAGER_INSTRUCTIONS.startsWith(finalizeInstructions + saveInstructions));
+    assert.equal((await rpc(await POST(rpcRequest("prompts/list")))).result.prompts.length, 8);
     assert.equal((await rpc(await POST(rpcRequest("resources/list")))).error?.code, -32601);
   }));
 
-test("manager endpoint exposes business reads and prompts without mutations or Mongo", () =>
+test("manager endpoint saves only through apply_change; everything else reads or previews", () =>
   withSecret(async () => {
     const tools = (await rpc(await managerPOST(rpcRequest("tools/list")))).result.tools;
     for (const tool of tools) {
-      assert.equal(tool.annotations.readOnlyHint, true, tool.name);
-      assert.equal(tool.annotations.destructiveHint, false, tool.name);
+      assert.equal(tool.annotations.readOnlyHint, tool.name !== "apply_change", tool.name);
+      assert.equal(tool.annotations.destructiveHint, tool.name === "apply_change", tool.name);
     }
     const names = tools.map((t: { name: string }) => t.name);
     assert.ok(names.includes("trace_booking_origin"));
@@ -79,8 +81,9 @@ test("manager endpoint exposes business reads and prompts without mutations or M
     assert.ok(names.includes("get_lead_history"));
     assert.ok(names.includes("list_sales_to_finalize") && names.includes("compare_booking_records"));
     assert.ok(!names.some((name: string) => /^(create_|update_|delete_|mongo_)/.test(name)));
+    assert.ok(CHANGE_TOOLS.every(({ name }) => names.includes(name)));
     const prompts = await rpc(await managerPOST(rpcRequest("prompts/list")));
-    assert.equal(prompts.result.prompts.length, 7);
+    assert.equal(prompts.result.prompts.length, 8);
     const prompt = await rpc(await managerPOST(rpcRequest("prompts/get", SECRET, { name: "source_to_booking_performance", arguments: { period: "last week" } })));
     assert.match(prompt.result.messages[0].content.text, /cohort/);
     assert.equal((await managerPOST(rpcRequest("tools/list", "wrong"))).status, 401);

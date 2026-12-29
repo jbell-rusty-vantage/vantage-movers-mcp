@@ -2,10 +2,12 @@ import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from "jos
 import { readBearerToken, type AuthDecision, type EnvMap } from "./auth";
 
 /**
- * Sign-in for the read-only manager endpoint. Vantage Admin (`server/oauth` there) signs the Owner in and issues
+ * Sign-in for the manager endpoint. Vantage Admin (`server/oauth` there) signs the Owner in and issues
  * 15-minute tokens for exactly this resource; this server only checks them. `/api/mcp` never accepts them.
  */
 export const READ_SCOPE = "vantage.read";
+/** The Owner also allowed creating, changing and deleting records. */
+export const WRITE_SCOPE = "vantage.write";
 const PRODUCTION_ISSUER = "https://vantage-admin-rho.vercel.app";
 const PRODUCTION_RESOURCE = "https://vantage-movers-mcp.vercel.app/api/manager-mcp";
 
@@ -21,7 +23,7 @@ export function protectedResourceMetadata(env: EnvMap = process.env) {
   return {
     resource,
     authorization_servers: [issuer],
-    scopes_supported: [READ_SCOPE, "offline_access"],
+    scopes_supported: [READ_SCOPE, WRITE_SCOPE, "offline_access"],
     bearer_methods_supported: ["header"],
     resource_name: "Vantage Movers",
   };
@@ -32,6 +34,12 @@ export function signInChallenge(env: EnvMap = process.env, tokenRejected = false
   const { origin, pathname } = new URL(oauthConfig(env).resource);
   const error = tokenRejected ? `error="invalid_token", error_description="Sign in to Vantage again", ` : "";
   return `Bearer ${error}resource_metadata="${origin}/.well-known/oauth-protected-resource${pathname}", scope="${READ_SCOPE}"`;
+}
+
+/** Asks a client whose sign-in only reads to ask the Owner for changes too (RFC 6750). */
+export function writeChallenge(env: EnvMap = process.env): string {
+  const { origin, pathname } = new URL(oauthConfig(env).resource);
+  return `Bearer error="insufficient_scope", error_description="Allow changes to Vantage records", resource_metadata="${origin}/.well-known/oauth-protected-resource${pathname}", scope="${READ_SCOPE} ${WRITE_SCOPE}"`;
 }
 
 /** An access token from Admin, as opposed to an API key: a signed JWT in the Authorization header. */
@@ -66,11 +74,15 @@ export async function authenticateAccessToken(
       typ: "at+jwt",
       requiredClaims: ["sub", "exp", "iat"],
     });
-    if (typeof payload.scope !== "string" || !payload.scope.split(" ").includes(READ_SCOPE)) {
+    const scopes = typeof payload.scope === "string" ? payload.scope.split(" ") : [];
+    if (!scopes.includes(READ_SCOPE)) {
       return { ok: false, status: 401, error: "Unauthorized" };
     }
     console.info(JSON.stringify({ msg: "auth.oauth", user: payload.sub, client: payload.client_id }));
-    return { ok: true, secret: upstreamSecret };
+    // Every change is saved under a name, so a token that can't say whose it is only reads.
+    const actor = scopes.includes(WRITE_SCOPE) && payload.sub && typeof payload.email === "string" && payload.email
+      ? { id: payload.sub, email: payload.email } : undefined;
+    return { ok: true, secret: upstreamSecret, ...(actor ? { actor } : {}) };
   } catch (error) {
     // An unreachable key endpoint is our outage, not a bad sign-in: don't send the Owner to sign in again.
     if (error instanceof errors.JOSEError && !KEY_OUTAGE_CODES.has(error.code)) return { ok: false, status: 401, error: "Unauthorized" };

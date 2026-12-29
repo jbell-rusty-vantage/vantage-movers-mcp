@@ -17,7 +17,7 @@ function nextStep({ on_sheet, ready, needs_answer }: Totals): string {
     ready ? "show the ready sales in one table with the lead or \"No lead\"" : "",
     needs_answer ? "ask the one question in reasons for each sale that needs an answer" : "",
   ].filter(Boolean);
-  return `Give the counts first. ${steps.length ? `Then ${steps.join(", and ")}. ` : "Nothing is waiting to be filed. "}This connection can't file a booking: the Owner files it in Vantage Admin at file_in_admin.`;
+  return `Give the counts first. ${steps.length ? `Then ${steps.join(", and ")}. ` : "Nothing is waiting to be filed. "}To file one, use preview_booking_change and get the Owner's yes, or he can file it in Vantage Admin at file_in_admin.`;
 }
 
 export async function listSalesToFinalize(input: z.infer<typeof listSalesToFinalizeInputSchema>, api: typeof vantageApi = vantageApi) {
@@ -47,7 +47,7 @@ export async function compareBookingRecords(input: z.infer<typeof compareBooking
   if (!result.ok || !sales) return { ...result, ok: false };
   const next_step = !sales.length
     ? "None of the four records has a sale here. Say what was searched. Sales before covered_from are not covered."
-    : "Give the totals, then each sale that isn't all_agree: what differs, each record's value, and where to fix it. The Owner's sheet is his source of truth for sales, deposits and refunds. Never call an Unavailable sheet a match.";
+    : "Give the totals, then each sale that isn't all_agree: what differs, each record's value, and the correction you suggest. Offer to preview it with preview_booking_change or preview_cancellation_change. The Owner's sheet is his source of truth for sales, deposits and refunds. Never call an Unavailable sheet a match.";
   if (job_no) return { ...result, next_step };
   // A sale where everything agrees needs one line, so a week fits one reply. Ask by job_no for its full record.
   const short = sales.map((sale) => (sale.verdict === "all_agree"
@@ -68,7 +68,7 @@ export const SALES_TOOLS = [
     name: "compare_booking_records",
     title: "Compare booking records",
     description:
-      "Use this to check whether the Owner's booking sheet (Booked Deals), Vantage's database, Master Booked and Master Leads agree, for one job number or for a day (up to 7). Reads all of them live. verdict is all_agree, differences, not_in_vantage or not_on_owner_sheet. differences lists what the sheet, Vantage and saved Granot facts disagree on; severity info is minor. master_sheets.rows lists each Master Booked or Master Leads row that should exist, its status (Verified, Mismatch, Missing, Duplicate, Misplaced, Skipped, Unavailable) and the columns that differ. A sale filed without a lead has no Master Leads row. On a day range, sales that agree are one line: ask by job_no for the full record. Read-only: it fixes nothing.",
+      "Use this to check whether the Owner's booking sheet (Booked Deals), Vantage's database, Master Booked and Master Leads agree, for one job number or for a day (up to 7). Reads all of them live. verdict is all_agree, differences, not_in_vantage or not_on_owner_sheet. differences lists what the sheet, Vantage and saved Granot facts disagree on; severity info is minor. master_sheets.rows lists each Master Booked or Master Leads row that should exist, its status (Verified, Mismatch, Missing, Duplicate, Misplaced, Skipped, Unavailable) and the columns that differ. A sale filed without a lead has no Master Leads row. On a day range, sales that agree are one line: ask by job_no for the full record. This only reads: corrections go through the preview tools.",
     inputSchema: compareBookingRecordsInputSchema,
     run: compareBookingRecords,
   },
