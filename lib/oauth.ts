@@ -29,11 +29,14 @@ export function protectedResourceMetadata(env: EnvMap = process.env) {
   };
 }
 
-/** Tells the client where to sign in (RFC 9728). */
+/**
+ * Tells the client where to sign in (RFC 9728). It names both permissions, because an app may ask for exactly these:
+ * Admin then offers the Owner reading only, or reading and changes.
+ */
 export function signInChallenge(env: EnvMap = process.env, tokenRejected = false): string {
   const { origin, pathname } = new URL(oauthConfig(env).resource);
   const error = tokenRejected ? `error="invalid_token", error_description="Sign in to Vantage again", ` : "";
-  return `Bearer ${error}resource_metadata="${origin}/.well-known/oauth-protected-resource${pathname}", scope="${READ_SCOPE}"`;
+  return `Bearer ${error}resource_metadata="${origin}/.well-known/oauth-protected-resource${pathname}", scope="${READ_SCOPE} ${WRITE_SCOPE}"`;
 }
 
 /** Asks a client whose sign-in only reads to ask the Owner for changes too (RFC 6750). */
