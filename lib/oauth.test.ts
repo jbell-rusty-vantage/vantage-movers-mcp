@@ -64,6 +64,7 @@ test("no credentials: the 401 points at metadata that names the Admin sign-in", 
   const challenge = response.headers.get("www-authenticate")!;
   assert.match(challenge, /resource_metadata="https:\/\/mcp\.example\.test\/\.well-known\/oauth-protected-resource\/api\/manager-mcp"/);
   assert.doesNotMatch(challenge, /invalid_token/);
+  assert.match(challenge, /scope="vantage\.read vantage\.write"/); // otherwise the Owner is never offered changes
   const metadata = await metadataGET().json();
   assert.equal(metadata.resource, RESOURCE);
   assert.deepEqual(metadata.authorization_servers, [issuer]);
