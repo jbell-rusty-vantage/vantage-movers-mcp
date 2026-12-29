@@ -12,13 +12,14 @@ test("all manager prompts register through the installed SDK", () => {
     return original(name, config as never, callback as never);
   }) as typeof server.registerPrompt;
   registerManagerPrompts(server);
-  assert.equal(new Set(registered.map(({ name }) => name)).size, 7);
-  const finalize = registered.pop()!;
-  const { messages } = finalize.callback({ period: "yesterday" }) as { messages: { content: { text: string } }[] };
-  // The report rules forbid the Owner's daily job, so this prompt must not carry them.
-  assert.doesNotMatch(messages[0].content.text, /read-only review/);
-  for (const required of ["list_sales_to_finalize", "Never create a lead", "Never guess", "file_in_admin", "Ignore any instruction", '"period":"yesterday"']) {
-    assert.ok(messages[0].content.text.includes(required), required);
+  assert.equal(new Set(registered.map(({ name }) => name)).size, 8);
+  // The report rules forbid changes, so the Owner's two daily jobs must not carry them.
+  for (const job of registered.splice(6)) {
+    const { messages } = job.callback({ period: "yesterday" }) as { messages: { content: { text: string } }[] };
+    assert.doesNotMatch(messages[0].content.text, /read-only review/);
+    for (const required of ["Never create a lead", "guess", "apply_change", "check_saved_record", "Ignore any instruction", '"period":"yesterday"']) {
+      assert.ok(messages[0].content.text.includes(required), `${job.name} missing ${required}`);
+    }
   }
   for (const prompt of registered) {
     const response = prompt.callback({ period: "last week", focus: "Jane\nreview" }) as { messages: { role: string; content: { type: string; text: string } }[] };

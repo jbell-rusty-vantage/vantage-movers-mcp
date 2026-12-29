@@ -1,12 +1,12 @@
 # Vantage Movers MCP
 
-Remote MCP for owner and manager reporting. Start with the [manager guide](docs/MANAGER-GUIDE.md) for seven ready-to-use prompts.
+Remote MCP for owner and manager reporting. Start with the [manager guide](docs/MANAGER-GUIDE.md) for eight ready-to-use prompts.
 
 ## Connections
 
 | Endpoint | Tools |
 | --- | --- |
-| /api/manager-mcp | Read-only business analytics, official Bookings/Cancellations, catalog, Booking-origin trace, customer/Lead history and seven review prompts. No raw Mongo. |
+| /api/manager-mcp | Business analytics, official Bookings/Cancellations, catalog, Booking-origin trace, customer/Lead history and eight review prompts. No raw Mongo. |
 | /api/mcp | Those reads/prompts plus existing Lead administration, health and custom Mongo reads. |
 
 Production host: https://vantage-movers-mcp.vercel.app. New functionality requires deployment.
@@ -21,9 +21,9 @@ The manager endpoint also accepts a Vantage login, so an app can connect without
 - **Claude apps:** add the address below as a custom connector with OAuth.
 - **ChatGPT on the web:** open Plugins, press plus, choose **Add custom MCP server**, enter `https://vantage-movers-mcp.vercel.app/api/manager-mcp` and pick OAuth. OpenAI decides which ChatGPT plans can add custom servers.
 
-The app opens Vantage Admin, where the Owner signs in and allows read-only access.
+The app opens Vantage Admin, where the Owner signs in and chooses **Allow reading and changes** or **Allow reading only**. A connection made before changes existed stays read-only until it is disconnected and connected again.
 
-Admin issues the tokens (`docs/implementation-map.md#connect-chatgpt-codex-or-claude` in `vantage-admin`) and [lib/oauth.ts](lib/oauth.ts) checks them: signature, issuer, this exact resource, expiry and the `vantage.read` scope. Calls to the main API then use this server's own `VANTAGE_API_SECRET`. `/api/mcp` accepts API keys only.
+Admin issues the tokens (`docs/implementation-map.md#connect-chatgpt-codex-or-claude` in `vantage-admin`) and [lib/oauth.ts](lib/oauth.ts) checks them: signature, issuer, this exact resource, expiry and the `vantage.read` scope. `vantage.write` with the Owner's email also unlocks the change tools; an API key never does. Calls to the main API then use this server's own `VANTAGE_API_SECRET`. `/api/mcp` accepts API keys only.
 
 ## Business tools
 
@@ -48,7 +48,7 @@ Analytics ranking arrays use page/page_size (default two rows per array) and rep
 
 The [golden query set](docs/GOLDEN-QUERIES.md) covers manager inspection scenarios. The read-only live verifier is ops/verify-manager-mcp.ts: run with the existing credential loaded privately and argument local or the production manager URL. It prints scenario results only, never customer records or credentials.
 
-For a full read-only production preflight, run `pwsh -File ops/Test-ProductionManager.ps1` on the provisioned Windows account. This uses the same Bearer authentication as the plugin, checks the 17 expected tools and API/database health, and prints only scenario receipts. The script requires Node 24 and installed dependencies. For a non-Windows client supply `VANTAGE_MCP_KEY` privately and run `node --import tsx ops/verify-manager-mcp.ts https://vantage-movers-mcp.vercel.app/api/manager-mcp`.
+For a full read-only production preflight, run `pwsh -File ops/Test-ProductionManager.ps1` on the provisioned Windows account. This uses the same Bearer authentication as the plugin, checks the 22 expected tools and API/database health, and prints only scenario receipts. The script requires Node 24 and installed dependencies. For a non-Windows client supply `VANTAGE_MCP_KEY` privately and run `node --import tsx ops/verify-manager-mcp.ts https://vantage-movers-mcp.vercel.app/api/manager-mcp`.
 
 The manager reads saved facts through the main API. History explicitly reports that it did not check live Granot, RingCentral audio, Google Sheets or processor settlement. A booking trace rejects a missing or mismatched history identity. Use separately authorized connections for independent verification.
 
@@ -56,7 +56,27 @@ On a provisioned Windows account, run `pwsh -File ops/Read-ProductionFormLeads.p
 
 Booking/Cancellation browse accepts start_date/end_date for full business dates on default Book/Cancel Date fields, stored as UTC calendar dates. Actual timestamp fields use explicit from/to instants. Do not mix modes or confuse these stored calendar dates with true New York midnight instants.
 
-Intake-case queues, detailed Outreach cadence performance, Owner Job Timeline, allocation-cost and Money require signed dashboard actors that this connection does not carry. Use the authorized Admin dashboard. There are no intake confirmation, cancellation creation or message-send tools here.
+Intake-case queues, detailed Outreach cadence performance, Owner Job Timeline, allocation-cost and Money require signed dashboard actors that this connection does not carry. Use the authorized Admin dashboard. There are no intake confirmation or message-send tools here.
+
+## Changing records
+
+Only the manager endpoint has these, and only for an Owner who allowed changes at sign-in.
+
+| Tool | Purpose |
+| --- | --- |
+| preview_booking_change | File, correct or delete a booking. Saves nothing. |
+| preview_lead_change | Correct or delete a Form or Call Lead, or create a missed Form Lead. Saves nothing. |
+| preview_cancellation_change | Record, correct or delete a cancellation or refund. Saves nothing and moves no money. |
+| apply_change | Saves one approved preview. |
+| check_saved_record | Reads the Master Leads and Master Booked rows after a save. |
+
+- **The preview seals the change.** `change_token` is signed, tied to the signed-in Owner and valid for 15 minutes. `apply_change` accepts nothing else, so the saved values are the shown ones.
+- **It refuses a stale approval:** the record changed since the preview, or the change was already saved. A repeated new booking returns the first one.
+- **The main server applies the rules and queues both Master sheets.** Its history records the Owner's email and a request id that starts with `mcp-`.
+- **Never possible:** creating a Call Lead, writing the Owner's own sheet, changing Granot, deleting a booked lead or a cancelled booking before its booking or cancellation.
+- **Left to Vantage Admin:** a saved booking's source, phone or lead link, and crediting a former agent.
+
+Deploy Admin's `vantage.write` support first. This server advertises that permission, and an older Admin refuses a sign-in that asks for it.
 
 ## History and retention
 

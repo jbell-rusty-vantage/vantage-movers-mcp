@@ -130,3 +130,44 @@ test("an Admin outage is reported as an outage, not as a rejected sign-in", asyn
     process.env.VANTAGE_ADMIN_ORIGIN = priorOrigin;
   }
 });
+
+test("changes need the write permission and a named Owner; reading and API keys never qualify", async () => {
+  const realFetch = globalThis.fetch;
+  const sent: { method?: string; headers: Headers }[] = [];
+  const booking = { _id: "a".repeat(24), job_no: "P5550001", deposit_amount: 500, domain_revision: 1, agent_allocations: [] };
+  globalThis.fetch = async (url, init) => {
+    if (String(url).startsWith(issuer)) return realFetch(url, init);
+    sent.push({ method: init?.method, headers: new Headers(init?.headers) });
+    return Response.json({ ok: true, data: booking });
+  };
+  const run = async (bearer: string, name: string, args: object) => {
+    const text = await (await managerPOST(call(bearer, "tools/call", { name, arguments: args }))).text();
+    const { result } = JSON.parse(text.startsWith("event:") ? text.split("\n").find((line) => line.startsWith("data: "))!.slice(6) : text);
+    return { result, payload: JSON.parse(result.content[0].text) };
+  };
+  const change = { action: "update", booking_id: booking._id, deposit_amount: 600 };
+  const write = { scope: "vantage.read vantage.write", email: "owner@example.test" };
+  try {
+    for (const [name, bearer] of [["reading only", await token()], ["no name", await token({ scope: write.scope })], ["API key", API_KEY]] as const) {
+      for (const [toolName, args] of [["preview_booking_change", change], ["apply_change", { change_token: "x".repeat(40) }]] as const) {
+        const { result, payload } = await run(bearer, toolName, args);
+        assert.equal(result.isError, true, name);
+        assert.match(payload.error, /only read/, name);
+        assert.match(result._meta["mcp/www_authenticate"][0], /insufficient_scope.*vantage\.write/, name);
+      }
+    }
+    assert.equal(sent.length, 0);
+
+    const mine = await token(write);
+    const { payload } = await run(mine, "preview_booking_change", change);
+    assert.deepEqual(sent.map((s) => s.method), ["GET"]);
+    const other = await run(await token({ ...write, sub: "owner-2" }), "apply_change", { change_token: payload.change_token });
+    assert.match(other.payload.error, /someone else/);
+    assert.equal((await run(mine, "apply_change", { change_token: payload.change_token })).payload.saved, true);
+    const patch = sent.at(-1)!;
+    assert.deepEqual([patch.method, patch.headers.get("x-vantage-admin-user-id"), patch.headers.get("x-vantage-admin-email"), patch.headers.get("x-api-secret")],
+      ["PATCH", "owner-1", "owner@example.test", API_KEY]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

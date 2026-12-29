@@ -24,7 +24,7 @@ async function handle(request: Request) {
     const headers = decision.status === 401 ? { "www-authenticate": signInChallenge(process.env, Boolean(token)) } : undefined;
     return Response.json({ ok: false, error: decision.error }, { status: decision.status, headers });
   }
-  return runWithRequestContext({ apiSecret: decision.secret }, () => handler(request));
+  return runWithRequestContext({ apiSecret: decision.secret, actor: decision.actor }, () => handler(request));
 }
 
 export const GET = handle;

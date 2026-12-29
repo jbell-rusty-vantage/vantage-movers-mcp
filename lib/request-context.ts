@@ -1,7 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
+/** The signed-in Owner, present only when they allowed changes. */
+export type Actor = { id: string; email: string };
+
 export type McpRequestContext = {
   apiSecret: string;
+  actor?: Actor;
 };
 
 const requestContext = new AsyncLocalStorage<McpRequestContext>();
