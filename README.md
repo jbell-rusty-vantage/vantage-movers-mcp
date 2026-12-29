@@ -1,12 +1,12 @@
 # Vantage Movers MCP
 
-Remote MCP for owner and manager reporting. Start with the [manager guide](docs/MANAGER-GUIDE.md) for six ready-to-use prompts.
+Remote MCP for owner and manager reporting. Start with the [manager guide](docs/MANAGER-GUIDE.md) for seven ready-to-use prompts.
 
 ## Connections
 
 | Endpoint | Tools |
 | --- | --- |
-| /api/manager-mcp | Read-only business analytics, official Bookings/Cancellations, catalog, Booking-origin trace, customer/Lead history and six review prompts. No raw Mongo. |
+| /api/manager-mcp | Read-only business analytics, official Bookings/Cancellations, catalog, Booking-origin trace, customer/Lead history and seven review prompts. No raw Mongo. |
 | /api/mcp | Those reads/prompts plus existing Lead administration, health and custom Mongo reads. |
 
 Production host: https://vantage-movers-mcp.vercel.app. New functionality requires deployment.
@@ -34,6 +34,8 @@ Admin issues the tokens (`docs/implementation-map.md#connect-chatgpt-codex-or-cl
 | list_bookings / get_booking | Paginated official Bookings and exact detail. |
 | list_cancellations / get_cancellation | Paginated official Cancellations and exact detail. |
 | verify_booking_evidence | Pass an exact booking id from list_bookings. Compares IDs, lead link, jobs, dates, binder and deposit in integer cents. Returns a minimal timeline and explicitly unchecked external sources. |
+| list_sales_to_finalize | The Owner's sales for a day (or up to 7), read live from his booking sheet: filed, ready, needs an answer or do not file, with the lead filing would link. Files nothing. |
+| compare_booking_records | One job, or a day (up to 7), side by side: the Owner's sheet, Vantage, Master Booked, Master Leads and saved Granot facts, with a verdict and the columns that differ. Fixes nothing. |
 | trace_booking_origin | Booking → exact saved Lead model/id → canonical history. Distinguishes Referral, Leadless and unknown origin; no same-phone inference. |
 | find_contact_number / find_lead_candidates | Number call rollup, current Lead link, other Leads, candidate identities and Owner exclusions. |
 | get_lead_history | Canonical Lead facts, changes, exact-job Granot evidence, official outcomes and message metadata. |
@@ -46,7 +48,7 @@ Analytics ranking arrays use page/page_size (default two rows per array) and rep
 
 The [golden query set](docs/GOLDEN-QUERIES.md) covers manager inspection scenarios. The read-only live verifier is ops/verify-manager-mcp.ts: run with the existing credential loaded privately and argument local or the production manager URL. It prints scenario results only, never customer records or credentials.
 
-For a full read-only production preflight, run `pwsh -File ops/Test-ProductionManager.ps1` on the provisioned Windows account. This uses the same Bearer authentication as the plugin, checks the 15 expected tools and API/database health, and prints only scenario receipts. The script requires Node 24 and installed dependencies. For a non-Windows client supply `VANTAGE_MCP_KEY` privately and run `node --import tsx ops/verify-manager-mcp.ts https://vantage-movers-mcp.vercel.app/api/manager-mcp`.
+For a full read-only production preflight, run `pwsh -File ops/Test-ProductionManager.ps1` on the provisioned Windows account. This uses the same Bearer authentication as the plugin, checks the 17 expected tools and API/database health, and prints only scenario receipts. The script requires Node 24 and installed dependencies. For a non-Windows client supply `VANTAGE_MCP_KEY` privately and run `node --import tsx ops/verify-manager-mcp.ts https://vantage-movers-mcp.vercel.app/api/manager-mcp`.
 
 The manager reads saved facts through the main API. History explicitly reports that it did not check live Granot, RingCentral audio, Google Sheets or processor settlement. A booking trace rejects a missing or mismatched history identity. Use separately authorized connections for independent verification.
 
