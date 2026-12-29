@@ -19,6 +19,7 @@ import {
 } from "./leads";
 import { HISTORY_TOOLS } from "./history";
 import { BUSINESS_TOOLS } from "./business";
+import { SALES_TOOLS } from "./sales";
 import {
   mongoAggregateInputSchema,
   mongoAggregateTool,
@@ -149,8 +150,8 @@ export function registerVantageTools(server: McpServer, options: { manager?: boo
     wrap(deleteLead),
   );
 
-  // Read-only canonical history over the main server's history routes; never Mongo.
-  for (const tool of [...HISTORY_TOOLS, ...BUSINESS_TOOLS]) {
+  // Read-only main server routes; never Mongo.
+  for (const tool of [...HISTORY_TOOLS, ...BUSINESS_TOOLS, ...SALES_TOOLS]) {
     server.registerTool(
       tool.name,
       { title: tool.title, description: tool.description, inputSchema: tool.inputSchema,

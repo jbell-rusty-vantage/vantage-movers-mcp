@@ -56,6 +56,7 @@ await scenario("initialize-and-read-only-tool-discovery", async () => {
     "find_contact_number", "find_lead_candidates", "get_lead_history",
     "get_business_analytics", "get_reporting_catalog", "trace_booking_origin", "verify_booking_evidence",
     "list_bookings", "get_booking", "list_cancellations", "get_cancellation",
+    "list_sales_to_finalize", "compare_booking_records",
   ];
   check(list.result.tools.every((tool: any) => tool.annotations?.readOnlyHint === true && tool.annotations.destructiveHint === false), "manager-read-only-hints");
   check(names.length === required.length && required.every(name => names.includes(name)), "manager-tool-contract");
@@ -64,11 +65,20 @@ await scenario("main-api-and-database-health", async () => {
   const response = await tool("vantage_health");
   check(response.ok && response.health.ok && response.db.ok, "api-and-database-available");
 });
-await scenario("six-review-prompts-available", async () => {
+await scenario("seven-prompts-available", async () => {
   const list = await rpc("prompts/list");
-  check(list.result?.prompts.length === 6);
+  check(list.result?.prompts.length === 7);
   const prompt = await rpc("prompts/get", { name: "source_to_booking_performance", arguments: { period: "last month" } });
   check(prompt.result?.messages[0].content.text.includes("cohort"));
+});
+await scenario("sales-to-finalize-count-adds-up", async () => {
+  const yesterday = new Date(Date.now() - 864e5).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const response = await tool("list_sales_to_finalize", { date: yesterday });
+  const { totals } = response.data.data;
+  check(totals.on_sheet === totals.filed + totals.ready + totals.needs_answer + totals.do_not_file, "sales-total");
+  check(response.next_step && response.file_in_admin, "sales-next-step");
+  const compared = (await tool("compare_booking_records", { date: yesterday })).data.data;
+  check(compared.totals.sales >= totals.on_sheet, "comparison-covers-the-day");
 });
 await scenario("source-agent-and-merchant-catalog", async () => {
   const response = await tool("get_reporting_catalog");

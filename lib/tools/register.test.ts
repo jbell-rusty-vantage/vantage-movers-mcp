@@ -5,6 +5,8 @@ import test from "node:test";
 import { POST } from "../../app/api/mcp/route";
 import { POST as managerPOST } from "../../app/api/manager-mcp/route";
 import { BUSINESS_TOOLS } from "./business";
+import { SALES_TOOLS } from "./sales";
+import { finalizeInstructions } from "../company";
 
 const SECRET = "synthetic-broad-key";
 
@@ -46,7 +48,7 @@ test("general endpoint lists the retained tools and no retired intelligence capa
       "list_leads", "mongo_aggregate", "mongo_collection_indexes", "mongo_collection_schema", "mongo_count",
       "mongo_db_stats", "mongo_find", "mongo_list_collections", "mongo_list_databases", "search_leads",
       "update_lead", "vantage_health",
-      ...BUSINESS_TOOLS.map(tool => tool.name),
+      ...[...BUSINESS_TOOLS, ...SALES_TOOLS].map(tool => tool.name),
     ].sort());
   }));
 
@@ -59,7 +61,8 @@ test("general endpoint offers tools and manager prompts, with reporting instruct
     assert.deepEqual(Object.keys(init.result.capabilities).sort(), ["prompts", "tools"]);
     assert.match(init.result.instructions, /Vantage Movers LLC/);
     assert.match(init.result.instructions, /find_contact_number/);
-    assert.equal((await rpc(await POST(rpcRequest("prompts/list")))).result.prompts.length, 6);
+    assert.ok(finalizeInstructions.length <= 512 && init.result.instructions.startsWith(finalizeInstructions));
+    assert.equal((await rpc(await POST(rpcRequest("prompts/list")))).result.prompts.length, 7);
     assert.equal((await rpc(await POST(rpcRequest("resources/list")))).error?.code, -32601);
   }));
 
@@ -74,9 +77,10 @@ test("manager endpoint exposes business reads and prompts without mutations or M
     assert.ok(names.includes("trace_booking_origin"));
     assert.ok(names.includes("get_business_analytics"));
     assert.ok(names.includes("get_lead_history"));
+    assert.ok(names.includes("list_sales_to_finalize") && names.includes("compare_booking_records"));
     assert.ok(!names.some((name: string) => /^(create_|update_|delete_|mongo_)/.test(name)));
     const prompts = await rpc(await managerPOST(rpcRequest("prompts/list")));
-    assert.equal(prompts.result.prompts.length, 6);
+    assert.equal(prompts.result.prompts.length, 7);
     const prompt = await rpc(await managerPOST(rpcRequest("prompts/get", SECRET, { name: "source_to_booking_performance", arguments: { period: "last week" } })));
     assert.match(prompt.result.messages[0].content.text, /cohort/);
     assert.equal((await managerPOST(rpcRequest("tools/list", "wrong"))).status, 401);
