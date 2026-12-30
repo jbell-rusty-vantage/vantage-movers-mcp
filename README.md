@@ -9,7 +9,7 @@ Remote MCP for owner and manager reporting. Start with the [manager guide](docs/
 | /api/manager-mcp | Business analytics, official Bookings/Cancellations, catalog, Booking-origin trace, customer/Lead history and eight review prompts. No raw Mongo. |
 | /api/mcp | Those reads/prompts plus existing Lead administration, health and custom Mongo reads. |
 
-Production host: https://vantage-movers-mcp.vercel.app. New functionality requires deployment.
+Production host: https://vantage-movers-mcp.vercel.app.
 
 Configure a Streamable HTTP client with URL https://vantage-movers-mcp.vercel.app/api/manager-mcp and an MCP key in the Authorization Bearer header or x-api-secret. Both endpoints accept the same client keys. ChatGPT, Codex and Claude can use a [Vantage login](#sign-in-with-a-vantage-login) instead. The manager endpoint restricts the available tools. The additional key can be scoped to MCP by configuring a separate server-only credential for its Main API requests.
 
@@ -56,7 +56,7 @@ On a provisioned Windows account, run `pwsh -File ops/Read-ProductionFormLeads.p
 
 Booking/Cancellation browse accepts start_date/end_date for full business dates on default Book/Cancel Date fields, stored as UTC calendar dates. Actual timestamp fields use explicit from/to instants. Do not mix modes or confuse these stored calendar dates with true New York midnight instants.
 
-Intake-case queues, detailed Outreach cadence performance, Owner Job Timeline, allocation-cost and Money require signed dashboard actors that this connection does not carry. Use the authorized Admin dashboard. There are no intake confirmation or message-send tools here.
+Intake-case queues, detailed Outreach cadence performance, Owner Job Timeline, allocation-cost and Money require signed dashboard actors that this connection does not carry. Use the authorized Admin dashboard. No tool here confirms a booking intake or sends a message.
 
 ## Changing records
 
@@ -76,8 +76,6 @@ Only the manager endpoint has these, and only for an Owner who allowed changes a
 - **Never possible:** creating a Call Lead, writing the Owner's own sheet, changing Granot, deleting a booked lead or a cancelled booking before its booking or cancellation.
 - **Left to Vantage Admin:** a saved booking's source, phone or lead link, and crediting a former agent.
 
-Deploy Admin's `vantage.write` support first. This server advertises that permission, and an older Admin refuses a sign-in that asks for it.
-
 ## History and retention
 
 The main server reads saved Lead facts, linked Contact Numbers, Entity Changes, official Bookings and Cancellations, and message delivery metadata. Granot updates appear through the business changes they produced. Daily history work uses these records directly.
@@ -88,7 +86,7 @@ API failures become MCP errors. Oversized output stays valid JSON, removing whol
 
 ## Administrative and Mongo tools
 
-The original endpoint retains search_leads, list_leads, get_lead, update_lead, delete_lead, create_lead and vantage_health. Manual creation supports **Form Leads only**. Ordinary Call creation requires qualified RingCentral ingestion. Preserve closed historical/final-import Best Relocation exceptions; another import is not authorized.
+The original endpoint retains search_leads, list_leads, get_lead, update_lead, delete_lead, create_lead and vantage_health. Manual creation supports **Form Leads only**. Ordinary Call creation requires qualified RingCentral ingestion. The Best Relocation import is finished; its saved calls stay as they are.
 
 The mongo_* tools are our custom implementation using the MongoDB driver, **not an embedded official MongoDB MCP connection**. They list databases/collections/indexes/schema and run read-only find, aggregate, count and stats. $out and $merge are blocked. Raw reads do not implement canonical qualification, billing, live pricing or archive restoration.
 
@@ -96,7 +94,7 @@ The mongo_* tools are our custom implementation using the MongoDB driver, **not 
 
 Next.js, mcp-handler and the MCP server SDK provide Streamable HTTP. Run pnpm install, copy .env.example to .env.local privately, then pnpm test, pnpm typecheck and pnpm build. pnpm dev serves http://localhost:3100/api/manager-mcp.
 
-Production is CLI-only, not Git-connected. Follow the [deployment skill](../.agents/skills/deploy-vantage-movers-mcp/SKILL.md); Git push does not deploy.
+Production is not connected to Git, so a push does not deploy. With the owner's approval, run `vercel deploy --prod` from a clean checkout of `main`, then the read-only check above (`ops/Test-ProductionManager.ps1`).
 
 | Environment name | Role |
 | --- | --- |
