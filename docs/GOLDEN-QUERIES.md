@@ -1,6 +1,6 @@
 # Golden manager query set
 
-The owner needs reliable source-to-Booking attribution and performance inspection before sharing the MCP connection. This set checks the registered manager endpoint through JSON-RPC, using synthetic business facts and intercepted upstream HTTP responses. It verifies what the tools expose; it does not grade a language model's final prose or independently certify the main server's calculations.
+This set checks the registered manager endpoint through JSON-RPC, using synthetic business facts and intercepted upstream HTTP responses. It verifies what the tools expose; it does not grade a language model's final prose or independently certify the main server's calculations.
 
 Run `pnpm test` or `node --import tsx --test lib/tools/golden.test.ts`. Every upstream request is intercepted, expected by path/method, and sent to a synthetic host; no live domain writes or reads occur. Credentials and customers are synthetic. Runtime fixture file: `lib/tools/golden.test.ts`.
 
@@ -51,7 +51,7 @@ One official Booking links exactly to a WordPress-created Form Lead. A RingCentr
 
 ## Acceptance and limits
 
-Execution on November 9, 2026: all 32 golden questions passed across 28 grouped fixture tests/subtests; the complete repository suite passed 76 tests and typecheck passed. Questions G29–G32 explicitly exercise ranking pagination, source breakdown selection and opt-in series. The golden questions are grouped into related test scenarios, so question count and test count differ.
+Questions G29–G32 explicitly exercise ranking pagination, source breakdown selection and opt-in series. The golden questions are grouped into related test scenarios, so question count and test count differ.
 
 Success requires all fixture assertions plus the existing tests and typecheck to pass. Deployment smoke checks must separately exercise the real production MCP URL and authentication. A passing fixture set proves transport/schema/selection/error behavior against fixed inputs; it does not prove that an installed client will choose every correct tool, or that every production record has complete provenance.
 
